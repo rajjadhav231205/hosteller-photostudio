@@ -3,52 +3,60 @@ import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowCounterClockwise,
-  Bed,
-  Buildings,
   Check,
   Copy,
   Eye,
-  Info,
+  Bed,
+  Buildings,
   Sparkle,
 } from "@phosphor-icons/react";
 
 import "./InteriorBuilder.css";
+import "./ExteriorWizard.css";
+
 import {
   ReferenceImageUpload,
   CopyImageButton,
 } from "./ReferenceImageTools";
+
 import { buildDestinationContext } from "./destinationContext";
+import {
+  buildBrandColorDirection,
+  buildCompactChatGPTVisualContext,
+} from "./assets/brandColorDirection";
 
 /* -------------------------------------------------------
-   FIXED BRAND SETTINGS
+   SETTINGS
 ------------------------------------------------------- */
 
 const HOSTELLER_YELLOW = "#FFE700";
+const CHATGPT_LIMIT = 1800;
 
-/* -------------------------------------------------------
-   INITIAL VALUES
-------------------------------------------------------- */
+const modelOptions = [
+  { value: "chatgpt", label: "ChatGPT" },
+  { value: "gemini", label: "Gemini Nano Banana" },
+  { value: "claude", label: "Claude" },
+];
 
 const initialValues = {
   includesHostellerProperty: "",
   propertyName: "",
   location: "",
   propertyArea: "",
-  roomType: "",
-  roomConfiguration: "",
-  occupancy: "",
-  peopleVisible: "No",
-  guestGender: "",
   interiorSpace: "",
+  roomConfiguration: "",
+  guestPresence: "",
+  guestGender: "",
   lighting: "",
   weather: "",
-  cameraPerspective: "",
+  lensChoice: "",
   specificDetails: "",
+  photographicFilter: "Natural / Original",
   aiModel: "chatgpt",
 };
 
 /* -------------------------------------------------------
-   FORM OPTIONS
+   OPTIONS
 ------------------------------------------------------- */
 
 const options = {
@@ -63,44 +71,45 @@ const options = {
     "Coastal",
   ],
 
-  roomType: [
-    "Dorm",
-    "Private room",
-    "Suite",
+  interiorSpace: [
+    "Room",
+    "Reception",
+    "Café / cafeteria",
+    "Lounge",
+    "Washroom",
+    "Common area",
+    "Swimming pool",
+    "Other indoor space",
   ],
 
   roomConfiguration: [
-    "4-bed",
-    "6-bed",
-    "8-bed",
-    "Other",
+    "4-bed dorm",
+    "6-bed dorm",
+    "8-bed dorm",
+    "12-bed dorm",
+    "Private room",
+    "Suite room",
   ],
 
-  occupancy: [
-    "Empty",
-    "Partially occupied",
-    "Full",
+  guestPresence: [
+    "No guests",
+    "1–2 guests",
+    "Small group (3–5)",
+    "Larger group (6+)",
   ],
 
   guestGender: [
     "Male",
     "Female",
     "Mixed",
-    "Not applicable",
-  ],
-
-  interiorSpace: [
-    "Bedroom",
-    "Reception",
-    "Café",
-    "Lounge",
-    "Washroom",
+    "Not specified",
   ],
 
   lighting: [
     "Morning",
     "Afternoon",
     "Evening",
+    "Night",
     "Artificial",
   ],
 
@@ -111,421 +120,703 @@ const options = {
     "Foggy",
   ],
 
-  cameraPerspective: [
-    "Wide angle",
-    "Eye-level",
-    "Corner",
-    "Top-down",
+  lensChoice: [
+    "0.5x — Ultra-wide phone lens",
+    "18mm — Ultra-wide",
+    "24mm — Wide-angle",
+    "30mm — Natural wide",
+    "35mm — Documentary",
+    "50mm — Natural perspective",
+    "60mm — Detail",
+    "85mm — Portrait / compressed",
+    "Fisheye — Creative distortion",
   ],
+
+  lensDescriptions: {
+    "0.5x — Ultra-wide phone lens":
+      "Captures a very wide room, similar to a phone's 0.5x camera.",
+
+    "18mm — Ultra-wide":
+      "Shows more of the room with a dramatic wide perspective.",
+
+    "24mm — Wide-angle":
+      "A wide view for showing most of the interior.",
+
+    "30mm — Natural wide":
+      "A balanced editorial look with controlled distortion.",
+
+    "35mm — Documentary":
+      "A natural travel-photography perspective.",
+
+    "50mm — Natural perspective":
+      "A balanced view with natural-looking proportions.",
+
+    "60mm — Detail":
+      "A tighter view for furniture and selected details.",
+
+    "85mm — Portrait / compressed":
+      "Focuses on people or objects with a softer background.",
+
+    "Fisheye — Creative distortion":
+      "A strongly curved, immersive wide-angle effect.",
+  },
 };
 
-const modelOptions = [
-  { value: "chatgpt", label: "ChatGPT" },
-  { value: "gemini", label: "Gemini Nano Banana" },
-  { value: "claude", label: "Claude" },
+const photographicFilters = [
+  "Natural / Original",
+  "Golden Vintage",
+  "Black & White Grain",
+  "Flash Photography",
 ];
 
 /* -------------------------------------------------------
-   FORM FIELD COMPONENTS
+   HELPERS
 ------------------------------------------------------- */
 
-function SelectField({
-  label,
-  value,
-  options,
-  onChange,
-  required = false,
-  hint,
-}) {
-  return (
-    <label className="interior-field">
-      <span className="field-label">
-        {label}
-        {required && <span className="required-mark">*</span>}
-      </span>
+function shortText(value, max = 90) {
+  const clean = String(value || "").trim();
 
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">Select {label.toLowerCase()}</option>
-
-        {options.map((option) => (
-          <option value={option} key={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-
-      {hint && <span className="field-hint">{hint}</span>}
-    </label>
-  );
+  return clean.length > max
+    ? `${clean.slice(0, max - 1).trim()}…`
+    : clean;
 }
 
-function TextField({
-  label,
-  value,
-  onChange,
-  placeholder,
-  required = false,
-  multiline = false,
-  hint,
-}) {
-  return (
-    <label className="interior-field">
-      <span className="field-label">
-        {label}
-        {required && <span className="required-mark">*</span>}
-      </span>
+function fitChatGPTPrompt(base, optionalLines = []) {
+  let result = base.trim();
 
-      {multiline ? (
-        <textarea
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          rows={4}
-        />
-      ) : (
-        <input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-        />
-      )}
+  optionalLines.forEach((line) => {
+    if (!line) return;
 
-      {hint && <span className="field-hint">{hint}</span>}
-    </label>
-  );
+    const next = `${result}\n${line}`;
+
+    if (next.length <= CHATGPT_LIMIT) {
+      result = next;
+    }
+  });
+
+  return result.slice(0, CHATGPT_LIMIT).trimEnd();
+}
+
+function getLensDirection(lens) {
+  if (!lens) {
+    return "Use a natural, balanced lens perspective without strong distortion.";
+  }
+
+  return `${lens}. Follow the selected focal length's natural optical characteristics. Do not change the reference photo's original camera angle or crop.`;
+}
+
+function getFilterDirection(filter) {
+  if (filter === "Golden Vintage") {
+    return "Golden Vintage: subtle honey highlights, warm midtones, gentle glow and fine 35mm grain. Keep the interior bright, clear and detailed. No sepia or heavy orange tint.";
+  }
+
+  if (filter === "Black & White Grain") {
+    return `Neutral monochrome, charcoal blacks, silver highlights and fine 35mm grain. Exactly two small physical accents in ${HOSTELLER_YELLOW}; all else strictly monochrome.`;
+  }
+
+  if (filter === "Flash Photography") {
+    return "Flash Photography: direct on-camera flash, crisp foreground, bright subjects, punchy highlights, defined natural shadows and candid editorial energy. Preserve realistic ambient light and natural skin tones. No flashlight beam, torch effect, excessive glare or blown-out faces.";
+  }
+
+  return "Natural / Original: preserve natural colours, realistic skin tones, original brightness, balanced contrast and detailed textures.";
+}
+
+function getGuestDirection(values) {
+  if (
+    !values.guestPresence ||
+    values.guestPresence === "No guests"
+  ) {
+    return "No guests visible. Do not add people.";
+  }
+
+  return `Visible guests: ${values.guestPresence}${
+    values.guestGender
+      ? `, ${values.guestGender} mix`
+      : ""
+  }. Show natural expressions, realistic anatomy, detailed clothing and genuine interaction with the space.`;
 }
 
 /* -------------------------------------------------------
-   HOSTELLER VISUAL IDENTITY
+   CHATGPT INTERIOR PROMPT
+   MAXIMUM 1800 CHARACTERS
+------------------------------------------------------- */
+
+function buildCompactChatGPTInteriorPrompt(
+  values,
+  hasReferenceImage
+) {
+  const isHosteller =
+    values.includesHostellerProperty === "Yes";
+
+  const isBlackAndWhite =
+    values.photographicFilter === "Black & White Grain";
+
+  const referenceInstructions = hasReferenceImage
+    ? `EDIT THE ATTACHED INTERIOR PHOTO. Do not recreate it.
+
+PRESERVE THE SPACE
+Keep its complete original composition, crop, camera angle, perspective, architecture, layout, furniture, beds, materials, colours, windows, doors, ceiling, floor, decor, lighting, brightness and shadows. Keep every visible object in its exact position. Never remove, replace, redesign, move or invent anything. Preserve existing signs and lettering exactly.
+
+ONLY ADD REQUESTED GUESTS
+Do not change anything else.`
+    : `CREATE ONE photorealistic hostel interior photograph from the brief. Follow the selected interior space and room setup when applicable. Do not invent unrelated facilities or architecture.`;
+
+  const base = `$imagegen
+${referenceInstructions}
+
+PEOPLE QUALITY
+Show only the selected number of guests. Integrate them naturally with correct scale, perspective, lighting and shadows. Faces must be clear, detailed and recognisable. Natural expressions, realistic skin, hands, anatomy and clothing. No blurry, waxy, duplicated or distorted people.
+
+INTERIOR REALISM
+Furniture, beds, bunk frames, mattresses, doors and cupboards must have correct geometry and physical construction. No floating objects, impossible layouts, warped furniture or intersecting people.
+
+HOSTELLER VISUAL IDENTITY
+Use rich natural wood, warm earthy neutrals, realistic textures and exact yellow #FFE700. For new images, include at least two clearly visible yellow interior accents. For reference edits, preserve existing colours and details without redesigning the room.
+
+LIGHTING AND QUALITY
+Professional hospitality editorial photography. Warm natural highlights, realistic skin tones, crisp details, balanced exposure and believable shadows.`;
+
+  let destination = "";
+
+  try {
+    destination = buildCompactChatGPTVisualContext({
+      location: values.location,
+      timeOfDay: values.lighting,
+      category: "interior",
+    });
+  } catch {
+    destination = "";
+  }
+
+  const roomDirection =
+    values.interiorSpace === "Room"
+      ? `ROOM SETUP: ${values.roomConfiguration || "Not specified"}`
+      : "No dorm beds or sleeping furniture unless specifically requested.";
+
+  const filter = getFilterDirection(
+    values.photographicFilter
+  );
+
+  const optionalLines = [
+    values.propertyName &&
+      `PROPERTY: ${shortText(values.propertyName, 65)}`,
+
+    values.location &&
+      `LOCATION: ${shortText(values.location, 65)}`,
+
+    values.propertyArea &&
+      `SETTING: ${values.propertyArea}`,
+
+    values.interiorSpace &&
+      `INTERIOR SPACE: ${values.interiorSpace}`,
+
+    roomDirection,
+
+    getGuestDirection(values),
+
+    values.lighting &&
+      `LIGHTING: ${values.lighting}`,
+
+    values.weather &&
+      `WEATHER OUTSIDE: ${values.weather}`,
+
+    values.lensChoice &&
+      `LENS: ${getLensDirection(values.lensChoice)}`,
+
+    values.specificDetails &&
+      `SPECIFIC DETAILS: ${shortText(values.specificDetails, 115)}`,
+
+    destination &&
+      `DESTINATION: ${shortText(destination, 105)}`,
+
+    `FILTER: ${shortText(filter, 160)}`,
+
+    isBlackAndWhite
+      ? "Keep exactly two small yellow accents; all else monochrome."
+      : values.photographicFilter === "Flash Photography"
+        ? "Use direct camera flash, not a flashlight beam. Keep faces detailed and correctly exposed."
+        : "For reference edits, preserve original colours. For new images, include visible #FFE700 accents.",
+
+    isHosteller
+      ? "The actual Hosteller reference is the source of truth."
+      : "Create an authentic hostel interior, not a specific existing property.",
+
+    hasReferenceImage
+      ? "Only requested guests may be added. Do not change the space."
+      : "Return one complete, realistic photograph.",
+  ];
+
+  return fitChatGPTPrompt(base, optionalLines);
+}
+
+/* -------------------------------------------------------
+   FIXED VISUAL IDENTITY
 ------------------------------------------------------- */
 
 function buildVisualIdentity() {
   return `
-HOSTELLER VISUAL IDENTITY — FIXED BRAND DIRECTION
+HOSTELLER VISUAL IDENTITY
 
-The image must follow The Hosteller's established photographic identity.
+Use rich natural wood, warm earthy neutrals, realistic textures and exact brand yellow ${HOSTELLER_YELLOW}.
 
-COLOUR AND MATERIAL LANGUAGE:
-- Rich, natural wooden surfaces with visible grain and realistic texture.
-- Warm earthy neutrals balanced with distinctive yellow accents.
-- The exact approved brand yellow is ${HOSTELLER_YELLOW}.
-- Yellow is a deliberate and clearly visible brand signature. It must not disappear or become an optional detail.
-- Include at least two naturally integrated yellow elements wherever the space allows, such as yellow curtains, cushions, upholstery, bedding accents, lampshades or other appropriate interior details.
-- Yellow should be clearly identifiable in the final image, not reduced to a barely noticeable tint.
-- Do not use mustard, gold, amber, ochre or alternative yellow shades.
-- Use warm golden highlights, natural cream tones, deep but detailed shadows and balanced colour contrast.
-- Do not apply a flat yellow filter over the entire photograph.
+New images must include at least two clearly visible yellow interior accents, such as curtains, cushions, upholstery, bedding or lampshades.
 
-LIGHTING:
-- Natural daylight should feel warm, directional and believable.
-- Where appropriate, use sunlight entering through windows, creating realistic highlights and soft shadows.
-- Artificial lights should have a warm, inviting glow.
-- Retain detail in bright windows and darker corners. Avoid blown-out highlights and crushed shadows.
+Do not substitute mustard, gold, amber, ochre, beige or cream. Do not apply a flat yellow filter.
 
-PHOTOGRAPHIC REALISM:
-- Professional hospitality and travel editorial photography.
-- High-resolution, crisp, detailed and convincingly photographic.
-- Natural skin tones, realistic fabric, wood grain, flooring and surface textures.
-- Realistic reflections, shadows, depth and exposure.
-- Avoid plastic-looking surfaces, artificial sharpness, excessive HDR and synthetic rendering.
+Use warm, believable daylight and practical lighting. Preserve details in highlights and shadows.
 
-HUMAN EXPERIENCE:
-- When guests are present, capture natural candid moments rather than staged catalogue poses.
-- Show believable interactions, movement, expressions and genuine emotion.
-- People should interact naturally with the actual furniture and environment.
-- Preserve realistic anatomy, body proportions, clothing, posture and physical contact with objects.
-- Do not force people into an image when the selected occupancy is empty.
+Professional hospitality editorial photography. Crisp detail, realistic fabric, wood grain, flooring, reflections, shadows, natural skin tones and balanced exposure.
 
-COMPOSITION:
-- Use a considered editorial composition with a clear visual subject.
-- Maintain a readable space, realistic depth and believable perspective.
-- The room itself must remain the main subject when creating an interior photograph.
-- Keep the image visually rich without unnecessary clutter.
+Capture natural guest movement, genuine expressions and candid interactions.
 
-NO VISIBLE BRANDING:
-- Do not generate logos, brand names, emblems, signage, lettering, readable text, watermarks or invented symbols.
+Keep the selected interior space as the main subject. Avoid unnecessary clutter.
+
+No invented logos, brand names, emblems, signage, lettering, readable text or watermarks.
 `;
 }
 
 /* -------------------------------------------------------
-   SPATIAL LOGIC
+   SPATIAL REALISM
 ------------------------------------------------------- */
 
 function buildSpatialLogic() {
   return `
-STRICT PHYSICAL AND SPATIAL REALISM — NON-NEGOTIABLE
-
-The scene must obey real-world architectural, geometric and physical logic.
+STRICT PHYSICAL AND SPATIAL REALISM
 
 ROOM GEOMETRY:
-- All walls, floors, ceilings, windows, doors and architectural elements must connect correctly.
-- Maintain consistent perspective, scale, proportions and vanishing points.
-- Furniture must fit naturally within the room and align with the architecture.
-- Maintain realistic walking space, circulation and clearances.
-- Do not create contradictory room layouts or impossible spatial arrangements.
+Walls, floors, ceilings, windows and doors must connect correctly. Maintain consistent perspective, scale, proportions and vanishing points. Keep furniture aligned and provide realistic circulation space.
 
-FURNITURE AND OBJECT PLACEMENT:
-- Beds, bunk beds, mattresses, cupboards, wardrobes, tables, chairs and shelves must have physically correct orientations.
-- Furniture must rest on the floor or be properly supported.
-- Beds must have coherent frames, mattresses, pillows and bedding.
-- Bunk beds must have structurally plausible upper and lower sleeping platforms, with realistic ladders, railings and supports wherever applicable.
-- Cupboards, doors, drawers and shelves must have consistent dimensions, alignment and construction.
-- Objects must not float, intersect, merge into other objects or appear disconnected.
-- No furniture should be tilted, rotated or positioned in a way that would be physically impossible.
-- All doors, drawers, windows and cupboards must have believable openings and functional clearances.
+FURNITURE:
+Beds, bunk beds, mattresses, cupboards, wardrobes, tables, chairs and shelves must have physically correct construction. Bunk beds must have realistic platforms, ladders, railings and supports. Objects must not float, intersect, merge or appear disconnected.
 
-HUMAN ANATOMY AND INTERACTION:
-- Every person must have anatomically correct proportions and natural posture.
-- People must sit, stand, walk, lean and lie down in physically possible ways.
-- A person leaning on a bunk bed must make contact with a realistic accessible surface.
-- Nobody should lean against a vertical mattress, unsupported frame or impossible surface.
-- People must not intersect furniture or pass through walls, beds or other objects.
-- Hands, arms, legs and feet must have natural positions and correct proportions.
-- Ensure realistic contact between people and objects.
+HUMAN ANATOMY:
+Every person must have correct proportions, natural posture and physically possible interaction with furniture. No intersecting bodies, floating limbs, malformed hands or impossible poses.
 
 OBJECT CONSISTENCY:
-- Maintain consistent shapes and dimensions across repeated objects.
-- Do not duplicate furniture accidentally.
-- Avoid malformed cupboards, distorted bed frames, disconnected handles, inconsistent windows or warped architectural lines.
-- Do not create objects that contradict the room's layout.
+No duplicated furniture, warped architectural lines, distorted bed frames or disconnected handles.
 
-FINAL REALISM CHECK:
-Before finalising the image, ensure every person, piece of furniture and architectural element could genuinely exist in the depicted space. Prioritise physical correctness over decorative complexity.
+FINAL CHECK:
+Every person, piece of furniture and architectural element must be physically possible. Prioritise accuracy over decorative complexity.
 `;
 }
 
 /* -------------------------------------------------------
-   MODEL-SPECIFIC INSTRUCTIONS
+   MODEL INSTRUCTIONS
 ------------------------------------------------------- */
 
 function buildModelInstructions(model) {
   if (model === "gemini") {
     return `
-IMAGE GENERATION INSTRUCTIONS — GEMINI NANO BANANA
+IMAGE GENERATION — GEMINI NANO BANANA
 
-Generate one highly realistic photographic image from the complete brief.
+Generate ONE photorealistic hospitality interior photograph using the complete brief.
 
-PRIORITY ORDER:
-1. Correct room architecture, furniture geometry and physical realism.
-2. Accurate interpretation of the selected property, space and room configuration.
-3. The Hosteller's warm visual identity and clearly visible yellow elements.
-4. Natural human behaviour, candid expressions and believable interaction.
-5. Professional photographic quality, lighting and composition.
-6. Accurate use of the reference image, when one is attached.
-7. Believable destination-specific details.
+Follow the selected interior space, room configuration when applicable, guest count, lens, lighting and photographic finish.
 
-IMPORTANT COLOUR REQUIREMENT:
-Do not omit the yellow brand accents. Make the yellow elements visibly present in the actual room, especially through suitable curtains, cushions, upholstery or other appropriate interior details. Use warm golden sunlight and practical lighting without colouring the entire photograph yellow.
+BRAND:
+Use exact ${HOSTELLER_YELLOW} on at least two clearly visible interior accents in new images. No mustard, gold, amber or ochre.
 
-Treat the image as a real photograph captured inside a hospitality property, not a 3D render or an artistic interpretation.
+GUESTS:
+Follow the selected guest count exactly. Use realistic anatomy, expressions, clothing and natural interaction. Do not add extra people.
 
-Preserve all specified spatial details. Do not redesign the room, invent extra architecture or introduce visually attractive but physically impossible objects.
+INTERIOR SPACE:
+Only include dorm configurations and sleeping furniture when Room is selected. Do not insert beds into reception, cafe, lounge, washroom, common area or swimming pool.
 
-DESTINATION ACCURACY:
-Follow the destination-specific visual context in the brief. Use locally relevant materials, details and atmosphere only where they genuinely suit the property and its location.
+LENS:
+Follow the selected focal length. Avoid unwanted distortion unless fisheye is selected.
 
-Render realistic materials, natural exposure, detailed textures and believable human anatomy. Avoid AI-generated distortions, warped furniture, duplicated objects, malformed hands and inconsistent perspective.
+REFERENCE:
+When an actual interior photograph is attached, treat it as the source of truth. Preserve its space layout, furniture, architecture, materials and details. Do not redesign the property.
 
-Return the image itself. Do not return an explanation, prompt analysis or text description.
+PHYSICAL ACCURACY:
+Maintain realistic geometry, furniture proportions, human anatomy and object placement. Avoid warped furniture, floating objects, duplicated elements and impossible layouts.
+
+Create a real hospitality photograph, not a 3D render. Return one image only.
 `;
   }
 
   if (model === "claude") {
     return `
-IMAGE GENERATION BRIEF — CLAUDE
+INTERIOR PHOTOGRAPHY PROMPT PREPARATION — CLAUDE
 
 Act as a senior hospitality photographer and visual production director.
 
-Translate the following brief into a precise image-generation instruction.
+Translate the supplied brief into one detailed image-generation prompt.
 
-The visual identity is fixed. Do not reinterpret or replace it.
+VISUAL IDENTITY:
+Rich natural wood, warm earthy neutrals, exact Hosteller yellow ${HOSTELLER_YELLOW}, at least two visible yellow accents in new interiors, warm highlights, balanced shadows and realistic textures.
 
-MANDATORY VISUAL REQUIREMENTS:
-- Warm, realistic hospitality editorial photography.
-- Rich natural wood and warm earthy neutrals.
-- Clearly visible yellow brand accents integrated into the interior.
-- Use the exact brand yellow ${HOSTELLER_YELLOW}. Do not substitute mustard, gold, amber or ochre.
-- Natural warm highlights and balanced shadows.
-- Crisp photographic details and realistic surface textures.
-- Authentic human expressions and natural interactions whenever people are present.
+GUESTS:
+Follow the selected guest count exactly. Do not add extra people. Make every visible guest realistic, expressive and naturally engaged.
 
-MANDATORY PHYSICAL REQUIREMENTS:
-- Correct architecture and room geometry.
-- Physically possible furniture placement and orientation.
-- Consistent object scale and perspective.
-- Realistic human anatomy and posture.
-- Correct contact between people, furniture and surrounding objects.
-- No floating, intersecting, warped, duplicated or disconnected elements.
+INTERIOR SPACE:
+Follow the selected space exactly. Only include dorm configurations and sleeping furniture when Room is selected. Do not insert beds into reception, cafe, lounge, washroom, common area or swimming pool.
 
-REFERENCE IMAGE REQUIREMENTS:
-When an actual Hosteller interior reference photograph is attached, use it as the primary source of truth for the real property and its interior.
-Preserve the layout, furniture, architectural details and materials visible in that photograph.
-Do not redesign or invent features that conflict with the reference.
+LENS:
+Follow the selected focal length and its natural optical characteristics. Avoid unwanted distortion unless fisheye is selected.
 
-DESTINATION ACCURACY:
-Use the destination-specific cues supplied in the brief to establish a believable sense of place. Do not force unrelated landmarks, landscapes or architectural styles into the interior.
+PHYSICAL ACCURACY:
+Correct geometry, consistent perspective, physically possible furniture placement, realistic beds and natural human anatomy. No floating, intersecting, warped or duplicated elements.
 
-Do not sacrifice physical accuracy for visual drama.
+REFERENCE:
+When an actual Hosteller interior photograph is attached, preserve its layout, furniture, architecture, materials and distinctive features. Do not redesign it.
 
-Keep the property, room type, room configuration and specified details faithful to the brief. Do not invent amenities, windows, furniture or facilities.
+DESTINATION:
+Use appropriate destination-specific materials and atmosphere. Do not invent views, windows, amenities or facilities.
 
-The output should feel like an authentic photograph commissioned for a premium hostel and travel brand, not a generic AI-generated interior.
+The finished image must feel like an authentic photograph commissioned for a premium hostel and travel brand.
 
-Produce one complete, detailed, ready-to-use image-generation prompt. Do not generate multiple concepts or add an explanation outside the prompt.
+Return one complete, ready-to-use image-generation prompt only.
 `;
   }
 
-  return `
-IMAGE GENERATION INSTRUCTIONS — CHATGPT
-
-Create a highly realistic, professional hospitality interior photograph using the complete brief below.
-
-Treat this as a real photograph captured by a professional hospitality and travel photographer, not a 3D render, illustration or conceptual visual.
-
-VISUAL IDENTITY:
-Follow The Hosteller's fixed photographic language: rich natural wood, warm earthy neutrals, warm golden highlights, realistic textures and balanced shadows.
-
-The image MUST contain clearly visible yellow elements integrated naturally into the interior. Include at least two suitable yellow details, such as curtains, cushions, upholstery, bedding accents or lampshades.
-
-Use the exact approved yellow ${HOSTELLER_YELLOW}. Do not replace it with mustard, gold, amber, ochre, beige or cream. Do not apply a yellow filter over the entire photograph.
-
-PHOTOGRAPHIC QUALITY:
-Use crisp high-resolution detail, natural skin tones, realistic material textures, accurate exposure, natural depth and believable lighting.
-
-PEOPLE:
-When present, guests should look candid, expressive and naturally engaged with the space. Ensure correct anatomy, realistic proportions, believable posture and physically possible interaction with furniture.
-
-PHYSICAL ACCURACY:
-Maintain correct room geometry, consistent perspective, realistic furniture proportions and physically possible object placement. Every bed, cupboard, table, chair, door and window must be correctly constructed and aligned.
-
-REFERENCE ACCURACY:
-When an actual Hosteller interior reference photograph is attached, treat it as the primary source of truth. Preserve the actual layout, architecture, furniture, materials and distinctive details. Do not redesign the room or invent features that conflict with the photograph.
-
-DESTINATION ACCURACY:
-Use the destination-specific visual context supplied in the brief to make the space feel locally grounded. Regional materials, craft details, textiles and outside views must be appropriate to the actual property and its location. Do not invent windows or views.
-
-Avoid floating objects, warped furniture, impossible human poses, distorted architecture, duplicated objects, inconsistent perspective and synthetic-looking textures.
-
-The finished image must feel authentic, warm, inviting and professionally photographed while accurately following the specified property and scene brief.
-`;
+  return "";
 }
 
 /* -------------------------------------------------------
-   INTERIOR PROMPT BUILDER
+   DETAILED INTERIOR PROMPT
 ------------------------------------------------------- */
 
-function buildInteriorPrompt(values) {
-  const add = (label, value) =>
-    value ? `${label}: ${value}.` : "";
+function buildInteriorPrompt(values, hasReferenceImage) {
+  if (values.aiModel === "chatgpt") {
+    return buildCompactChatGPTInteriorPrompt(
+      values,
+      hasReferenceImage
+    );
+  }
 
-  const isHostellerProperty =
+  const isHosteller =
     values.includesHostellerProperty === "Yes";
 
-  const people =
-    values.peopleVisible === "Yes"
-      ? `Guests are visible in the scene${
-          values.guestGender &&
-          values.guestGender !== "Not applicable"
-            ? `, with ${values.guestGender.toLowerCase()} gender presentation`
-            : ""
-        }.`
-      : "No people are visible in the scene.";
+  const isBlackAndWhite =
+    values.photographicFilter === "Black & White Grain";
 
-  const propertyBrief = isHostellerProperty
-    ? `Create an interior photograph of the existing Hosteller property ${
-        values.propertyName || "specified in this brief"
-      }, located in ${values.location || "the specified location"}.`
-    : `Create a hostel interior photograph located in ${
-        values.location || "the specified location"
-      }. This image is not intended to depict or reproduce a specific existing Hosteller property.`;
+  const add = (label, value) =>
+    value ? `${label}: ${value}.` : "";
 
   const destinationContext = buildDestinationContext(
     values.location,
     {
       scene: "interior",
-      peopleVisible: values.peopleVisible === "Yes",
+      peopleVisible:
+        Boolean(values.guestPresence) &&
+        values.guestPresence !== "No guests",
     }
   );
 
-  const propertyReferenceInstructions = isHostellerProperty
+  const brandDirection = isBlackAndWhite
+    ? ""
+    : buildBrandColorDirection(
+        {
+          ...values,
+          timeOfDay: values.lighting,
+        },
+        { category: "interior" }
+      );
+
+  const referenceInstructions = hasReferenceImage
     ? `
-ACTUAL HOSTELLER INTERIOR — REFERENCE IMAGE ACCURACY
+REFERENCE IMAGE ACCURACY
 
-An optional reference photograph of the actual Hosteller interior may be attached alongside this prompt.
+Treat the attached interior photograph as the primary source of truth.
 
-When the photograph is attached, treat it as the primary source of truth for the existing property.
+Preserve the exact composition, crop, camera angle, perspective, space layout, architecture, furniture, beds where present, materials, walls, flooring, ceiling, windows, doors, fixtures, colours, lighting, objects and distinctive details.
 
-Preserve the actual room identity, spatial layout, room proportions, bed arrangement, furniture, wall finishes, flooring, ceiling, windows, doors, fixtures and distinctive interior details visible in the photograph.
+Do not redesign the space, remove objects, replace furniture or invent extra beds, windows, doors, amenities or facilities.
 
-Do not redesign the room or replace its actual furniture with different furniture.
+Only add the requested number of guests. Keep all existing objects in their original positions.
 
-Do not add extra beds, windows, doors, amenities, facilities or architectural features that are not present in the reference.
-
-You may adapt the photographic viewpoint, lighting and atmosphere to the written brief, but do not change the actual physical identity or layout of the interior.
-
-Destination-specific details may guide subtle styling and atmosphere. They must never override the actual property shown in the reference photograph.
-
-If no reference image is attached, follow only the written questionnaire and do not pretend that an unprovided reference photograph exists.
+Preserve existing signs and lettering exactly.
 `
     : `
-NO SPECIFIC EXISTING HOSTELLER PROPERTY
+NO REFERENCE IMAGE
 
-This image is not intended to represent a specific existing Hosteller property.
+Create the interior using the written questionnaire.
 
-Create the interior using the written questionnaire as the primary source of direction.
-
-Do not reproduce or claim to depict the exact interior of a particular existing Hosteller location.
-
-An optional generic interior reference image may be attached. Use it only as broad visual guidance for relevant materials, atmosphere or composition. Do not copy unrelated property-specific features or introduce details that conflict with the written brief.
+Follow the selected space. Include dorm furniture and sleeping arrangements only when Room is selected and a room setup is provided. Do not invent facilities or architecture.
 `;
+
+  const propertyInstructions = isHosteller
+    ? `
+ACTUAL HOSTELLER PROPERTY
+
+Represent the selected existing Hosteller property faithfully.
+
+The reference image, when attached, takes priority over generic destination styling. Destination cues may guide subtle atmosphere but must never override the property's actual layout or identity.
+`
+    : `
+GENERAL HOSTEL INTERIOR
+
+Create an authentic hostel interior based on the written questionnaire. Do not claim to depict the exact interior of an existing Hosteller property.
+`;
+
+  const roomDirection =
+    values.interiorSpace === "Room"
+      ? add("Room setup", values.roomConfiguration)
+      : "This is not a sleeping room. Do not add dorm beds or sleeping furniture unless specifically requested.";
 
   const sections = [
     buildModelInstructions(values.aiModel),
 
-    "PROPERTY AND SCENE BRIEF",
+    "INTERIOR SCENE BRIEF",
 
-    propertyBrief,
-
+    add("Property", values.propertyName),
+    add("Location", values.location),
     destinationContext,
-
     add("Property setting", values.propertyArea),
-    add("Space being shown", values.interiorSpace),
-    add("Room type", values.roomType),
-    add("Room configuration", values.roomConfiguration),
-    add("Occupancy", values.occupancy),
+    add("Interior space", values.interiorSpace),
+    roomDirection,
+    add("Guest count", values.guestPresence),
+    add("Guest mix", values.guestGender),
+    add("Lighting", values.lighting),
+    add("Weather outside", values.weather),
+    add("Lens", values.lensChoice),
+    add("Specific details", values.specificDetails),
+    add("Photographic finish", values.photographicFilter),
 
-    people,
+    referenceInstructions,
+    propertyInstructions,
 
-    add("Lighting and time of day", values.lighting),
-    add("Weather and outside conditions", values.weather),
-    add("Camera perspective", values.cameraPerspective),
-    add("Specific details to prioritise", values.specificDetails),
+    `PHOTOGRAPHIC FINISH: ${getFilterDirection(values.photographicFilter)}`,
+    brandDirection,
 
-    propertyReferenceInstructions,
+    `
+LENS AND CAMERA
+
+${getLensDirection(values.lensChoice)}
+
+When editing a reference photo, preserve its original camera angle and crop. The lens choice should guide optical character without redesigning the space.
+
+PEOPLE
+
+${getGuestDirection(values)}
+
+Show clear, detailed faces, realistic anatomy, natural expressions and believable interaction. Keep people properly integrated into the room.
+
+IMAGE QUALITY
+
+Professional hospitality editorial photography. Crisp textures, balanced exposure, realistic skin tones, natural highlights and believable shadows.
+
+NO VISIBLE BRANDING
+
+Do not invent logos, brand names, signage, lettering, readable text or watermarks.
+`,
 
     buildVisualIdentity(),
-
     buildSpatialLogic(),
 
     `
-PROPERTY ACCURACY AND AUTHENTICITY
+FINAL ACCURACY
 
-Represent the real guest experience and spatial character described in this brief.
+Maintain the selected interior space and room configuration when applicable.
+
+Follow the requested guest count. Do not add extra or unrequested people.
+
+Do not add dorm beds or sleeping furniture to reception, cafe, lounge, washroom, common area or swimming pool unless specifically requested.
 
 Do not invent facilities, furniture, windows, views, signage, logos, branding or amenities that have not been specified.
 
-Do not add unnecessary decorative elements or redesign the property.
-
-Maintain the selected room type, configuration, occupancy and property setting. The image should look like an authentic photograph of a real operating hostel, with believable construction, furniture, scale and use of space.
+Do not redesign the property.
 
 Create one finished interior photograph. Do not create a collage, split screen or multiple variations.
 `,
   ];
 
   return sections.filter(Boolean).join("\n\n");
+}
+
+/* -------------------------------------------------------
+   WIZARD STEPS
+------------------------------------------------------- */
+
+function getInteriorSteps(values) {
+  const steps = [
+    {
+      key: "includesHostellerProperty",
+      number: "01",
+      eyebrow: "THE PROPERTY",
+      title: "Is this an existing Hosteller property?",
+      description:
+        "Choose Yes for a real Hosteller location. Choose No for a general hostel interior that does not represent a specific existing property.",
+      type: "choice",
+      options: ["No", "Yes"],
+      required: true,
+      labels: {
+        No: "General hostel interior",
+        Yes: "Existing Hosteller property",
+      },
+    },
+  ];
+
+  if (values.includesHostellerProperty) {
+    steps.push({
+      key: "referenceImage",
+      number: "02",
+      eyebrow: "REFERENCE IMAGE · OPTIONAL",
+      title:
+        values.includesHostellerProperty === "Yes"
+          ? "Add the actual interior photo"
+          : "Add an interior reference",
+      description:
+        values.includesHostellerProperty === "Yes"
+          ? "Upload a photo of the exact space. This helps preserve its real layout, furniture, materials and architectural details."
+          : "Upload an optional reference for the space's general atmosphere, furniture or composition.",
+      type: "reference",
+      optional: true,
+    });
+  }
+
+  const number = (n) => String(n).padStart(2, "0");
+
+  const add = (step) =>
+    steps.push({
+      number: number(steps.length + 1),
+      ...step,
+    });
+
+  add({
+    key: "propertyName",
+    eyebrow: "PLACE",
+    title: "What is the property called?",
+    description:
+      "Add the hostel or property name. You can skip this if it is not relevant.",
+    type: "text",
+    placeholder: "e.g. The Hosteller Udaipur",
+    optional: true,
+  });
+
+  add({
+    key: "location",
+    eyebrow: "DESTINATION",
+    title: "Where is the property located?",
+    description:
+      "Enter the city, region and country. Destination-specific details are generated from this answer.",
+    type: "text",
+    placeholder: "e.g. Udaipur, Rajasthan, India",
+    required: true,
+  });
+
+  add({
+    key: "propertyArea",
+    eyebrow: "SETTING",
+    title: "What kind of area is it in?",
+    description:
+      "Choose the main setting around the property.",
+    type: "choice",
+    options: options.propertyArea,
+    optional: true,
+  });
+
+  add({
+    key: "interiorSpace",
+    eyebrow: "INTERIOR SPACE",
+    title: "Which interior space are we showing?",
+    description:
+      "Choose the area inside the hostel. If you select Room, you can specify its sleeping arrangement on the same screen.",
+    type: "space",
+    options: options.interiorSpace,
+    required: true,
+  });
+
+  add({
+    key: "guestPresence",
+    eyebrow: "GUEST EXPERIENCE",
+    title: "How many guests should be visible?",
+    description:
+      "Choose the number of people who should appear in the image. This is about visible guests, not bed capacity or how full the space is.",
+    type: "choice",
+    options: options.guestPresence,
+    optional: true,
+  });
+
+  if (
+    values.guestPresence &&
+    values.guestPresence !== "No guests"
+  ) {
+    add({
+      key: "guestGender",
+      eyebrow: "GUEST EXPERIENCE",
+      title: "What is the guest mix?",
+      description:
+        "Choose the representation of the guests in the scene.",
+      type: "choice",
+      options: options.guestGender,
+      optional: true,
+    });
+  }
+
+  add({
+    key: "lighting",
+    eyebrow: "LIGHT",
+    title: "What should the lighting feel like?",
+    description:
+      "Choose the time or lighting condition inside the space.",
+    type: "choice",
+    options: options.lighting,
+    required: true,
+  });
+
+  add({
+    key: "weather",
+    eyebrow: "ENVIRONMENT",
+    title: "What is the weather outside?",
+    description:
+      "This is relevant when windows or outdoor conditions are visible. You can skip it.",
+    type: "choice",
+    options: options.weather,
+    optional: true,
+  });
+
+  add({
+    key: "lensChoice",
+    eyebrow: "LENS",
+    title: "Which lens should we use?",
+    description:
+      "Choose the camera lens look. Each option changes the perspective and amount of the interior captured.",
+    type: "choice",
+    options: options.lensChoice,
+    descriptions: options.lensDescriptions,
+    optional: true,
+  });
+
+  add({
+    key: "specificDetails",
+    eyebrow: "SCENE DETAILS",
+    title: "Anything specific we should highlight?",
+    description:
+      "Mention furniture, fixtures, materials or details that matter to this image.",
+    type: "textarea",
+    placeholder:
+      "e.g. Wooden bunk beds, individual reading lamps, lockers, linen, large windows…",
+    optional: true,
+  });
+
+  add({
+    key: "photographicFilter",
+    eyebrow: "PHOTOGRAPHIC FINISH",
+    title: "Choose the photographic finish",
+    description:
+      "Select a colour or lighting treatment for the final photograph.",
+    type: "choice",
+    options: photographicFilters,
+    optional: true,
+  });
+
+  add({
+    key: "aiModel",
+    eyebrow: "OUTPUT",
+    title: "Which AI model is this prompt for?",
+    description:
+      "The prompt structure adapts to the selected model. The Hosteller visual identity remains fixed.",
+    type: "choice",
+    options: modelOptions.map((item) => item.value),
+    labels: Object.fromEntries(
+      modelOptions.map((item) => [item.value, item.label])
+    ),
+    optional: false,
+  });
+
+  return steps;
 }
 
 /* -------------------------------------------------------
@@ -536,21 +827,87 @@ export default function InteriorBuilder({ onBack }) {
   const [values, setValues] = useState(initialValues);
   const [referenceImage, setReferenceImage] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0);
   const [showPreview, setShowPreview] = useState(true);
 
-  const prompt = useMemo(
-    () => buildInteriorPrompt(values),
+  const steps = useMemo(
+    () => getInteriorSteps(values),
     [values]
   );
 
-  const isHostellerProperty =
+  const safeStepIndex = Math.min(
+    stepIndex,
+    steps.length - 1
+  );
+
+  const currentStep = steps[safeStepIndex];
+
+  const prompt = useMemo(
+    () => buildInteriorPrompt(values, Boolean(referenceImage)),
+    [values, referenceImage]
+  );
+
+  const isHosteller =
     values.includesHostellerProperty === "Yes";
 
+  const selectedModel =
+    modelOptions.find(
+      (model) => model.value === values.aiModel
+    )?.label || "ChatGPT";
+
+  const requiredComplete = Boolean(
+    values.includesHostellerProperty &&
+      values.location.trim() &&
+      values.interiorSpace &&
+      (
+        values.interiorSpace !== "Room" ||
+        values.roomConfiguration
+      ) &&
+      values.lighting
+  );
+
   const updateValue = (key, value) => {
-    setValues((current) => ({
-      ...current,
-      [key]: value,
-    }));
+    if (
+      key === "includesHostellerProperty" &&
+      value !== values.includesHostellerProperty
+    ) {
+      setReferenceImage(null);
+    }
+
+    setValues((current) => {
+      const next = {
+        ...current,
+        [key]: value,
+      };
+
+      if (
+        key === "includesHostellerProperty" &&
+        value !== current.includesHostellerProperty
+      ) {
+        next.propertyName = "";
+        next.propertyArea = "";
+        next.interiorSpace = "";
+        next.roomConfiguration = "";
+        next.guestPresence = "";
+        next.guestGender = "";
+      }
+
+      if (
+        key === "interiorSpace" &&
+        value !== "Room"
+      ) {
+        next.roomConfiguration = "";
+      }
+
+      if (
+        key === "guestPresence" &&
+        value === "No guests"
+      ) {
+        next.guestGender = "";
+      }
+
+      return next;
+    });
 
     setCopied(false);
   };
@@ -559,595 +916,404 @@ export default function InteriorBuilder({ onBack }) {
     setValues(initialValues);
     setReferenceImage(null);
     setCopied(false);
+    setStepIndex(0);
     setShowPreview(true);
   };
 
-  const requiredComplete = Boolean(
-    values.includesHostellerProperty &&
-    values.location.trim() &&
-    values.roomType &&
-    values.interiorSpace &&
-    values.lighting
-  );
+  const stepIsAnswered = (step) => {
+    if (step.key === "referenceImage") return true;
 
-  const completedCount = [
-    values.includesHostellerProperty,
-    values.propertyName,
-    values.location,
-    values.propertyArea,
-    values.roomType,
-    values.roomConfiguration,
-    values.occupancy,
-    values.interiorSpace,
-    values.lighting,
-    values.weather,
-    values.cameraPerspective,
-    values.specificDetails,
-  ].filter(Boolean).length;
+    if (step.type === "space") {
+      return Boolean(
+        values.interiorSpace &&
+        (
+          values.interiorSpace !== "Room" ||
+          values.roomConfiguration
+        )
+      );
+    }
 
-  const selectedModel =
-    modelOptions.find((model) => model.value === values.aiModel)?.label ||
-    "ChatGPT";
+    const value = values[step.key];
+
+    return (
+      !step.required ||
+      Boolean(
+        Array.isArray(value)
+          ? value.length
+          : String(value || "").trim()
+      )
+    );
+  };
 
   const copyPrompt = async () => {
+    if (!requiredComplete) return;
+
     try {
       await navigator.clipboard.writeText(prompt);
-
       setCopied(true);
 
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 2200);
+      window.setTimeout(() => setCopied(false), 2200);
     } catch {
       setCopied(false);
-
-      alert(
-        "Clipboard access failed. Please select and copy the prompt manually."
-      );
+      alert("Clipboard access failed. Please copy the prompt manually.");
     }
   };
 
-  return (
-    <div className="interior-builder">
+  const goNext = () => {
+    if (safeStepIndex < steps.length - 1) {
+      setStepIndex(safeStepIndex + 1);
+      return;
+    }
 
-      {/* TOP NAVIGATION */}
+    if (!requiredComplete) {
+      const missingKey = [
+        "includesHostellerProperty",
+        "location",
+        "interiorSpace",
+        "lighting",
+      ].find((key) => !String(values[key] || "").trim());
 
-      <header className="builder-topbar">
-        <button
-          className="back-button"
-          onClick={onBack}
-        >
-          <ArrowLeft size={17} />
-          Back to categories
-        </button>
+      const missingIndex = steps.findIndex(
+        (step) => step.key === missingKey
+      );
 
-        <div className="builder-breadcrumb">
-          Workspace <span>/</span> Photography <span>/</span>{" "}
-          <strong>Interior</strong>
+      if (missingIndex >= 0) setStepIndex(missingIndex);
+      return;
+    }
+
+    copyPrompt();
+  };
+
+  const goBack = () => {
+    if (safeStepIndex === 0) {
+      onBack?.();
+      return;
+    }
+
+    setStepIndex(safeStepIndex - 1);
+  };
+
+  const skipStep = () => {
+    if (safeStepIndex < steps.length - 1) {
+      setStepIndex(safeStepIndex + 1);
+    }
+  };
+
+  const renderAnswer = () => {
+    const step = currentStep;
+    if (!step) return null;
+
+    if (step.type === "reference") {
+      return (
+        <div className="exterior-wizard-reference">
+          <ReferenceImageUpload
+            file={referenceImage}
+            onChange={setReferenceImage}
+            description={step.description}
+          />
         </div>
+      );
+    }
 
-        <div className="builder-status">
-          <span className="status-dot" />
-          Prompt system active
+    if (step.type === "text" || step.type === "textarea") {
+      const Component = step.type === "textarea" ? "textarea" : "input";
+
+      return (
+        <div className="exterior-wizard-input-wrap">
+          <Component
+            autoFocus
+            className="exterior-wizard-input"
+            value={values[step.key] || ""}
+            placeholder={step.placeholder || "Type your answer…"}
+            rows={step.type === "textarea" ? 4 : undefined}
+            onChange={(event) => updateValue(step.key, event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                step.type === "text" &&
+                !event.shiftKey
+              ) {
+                event.preventDefault();
+                goNext();
+              }
+            }}
+          />
         </div>
-      </header>
+      );
+    }
 
-      <div className="builder-container">
+    /* COMBINED INTERIOR SPACE + ROOM SETUP */
 
-        {/* PAGE HEADING */}
+    if (step.type === "space") {
+      const isRoom = values.interiorSpace === "Room";
 
-        <div className="builder-heading">
-          <div>
-            <div className="builder-eyebrow">
-              <Bed size={15} />
-              PHOTOGRAPHY CATEGORY / 01
+      return (
+        <div className="interior-space-selector">
+          <div className="exterior-wizard-choice-grid">
+            {step.options.map((option) => {
+              const active = values.interiorSpace === option;
+
+              return (
+                <button
+                  type="button"
+                  key={option}
+                  className={`exterior-wizard-choice ${active ? "is-selected" : ""}`}
+                  onClick={() => updateValue("interiorSpace", option)}
+                  aria-pressed={active}
+                >
+                  <span>{option}</span>
+                  {active && <Check size={17} weight="bold" />}
+                </button>
+              );
+            })}
+          </div>
+
+          {isRoom && (
+            <div className="interior-room-setup">
+              <div className="interior-room-setup-heading">
+                <strong>Choose the room setup</strong>
+                <span>Select the sleeping arrangement for this room.</span>
+              </div>
+
+              <div className="exterior-wizard-choice-grid">
+                {options.roomConfiguration.map((option) => {
+                  const active = values.roomConfiguration === option;
+
+                  return (
+                    <button
+                      type="button"
+                      key={option}
+                      className={`exterior-wizard-choice ${active ? "is-selected" : ""}`}
+                      onClick={() => updateValue("roomConfiguration", option)}
+                      aria-pressed={active}
+                    >
+                      <span>{option}</span>
+                      {active && <Check size={17} weight="bold" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+          )}
+        </div>
+      );
+    }
 
-            <h1>Interior photography</h1>
+    return (
+      <div className="exterior-wizard-choice-grid">
+        {step.options.map((option) => {
+          const active = values[step.key] === option;
+          const label = step.labels?.[option] || option;
+          const description = step.descriptions?.[option];
 
-            <p>
-              Define the property, space and guest experience.
-              Your visual identity is automatically maintained across
-              every generated prompt.
-            </p>
-          </div>
+          return (
+            <button
+              type="button"
+              key={option}
+              className={`exterior-wizard-choice ${active ? "is-selected" : ""}`}
+              onClick={() => updateValue(step.key, option)}
+              aria-pressed={active}
+            >
+              <span className="exterior-wizard-choice-copy">
+                <span>{label}</span>
+                {description && <small>{description}</small>}
+              </span>
 
-          <div className="builder-heading-icon">
-            <Buildings size={27} />
-          </div>
+              {active && <Check size={17} weight="bold" />}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div className="exterior-wizard-page interior-wizard-page">
+      <header className="exterior-wizard-topbar">
+        <div className="exterior-wizard-nav">
+          <button
+            className="exterior-wizard-back"
+            type="button"
+            onClick={goBack}
+          >
+            <ArrowLeft size={16} />
+            {safeStepIndex === 0 ? "Categories" : "Back"}
+          </button>
+
+          {safeStepIndex < steps.length - 1 && (
+            <button
+              className="exterior-wizard-skip"
+              type="button"
+              onClick={skipStep}
+            >
+              Skip question <span>→</span>
+            </button>
+          )}
         </div>
 
-        {/* FORM PROGRESS */}
+        <div className="exterior-wizard-progress-copy">
+          <span>
+            <Bed size={13} style={{ marginRight: 5 }} />
+            INTERIOR SETUP
+          </span>
 
-        <div className="builder-progress">
-          <div className="progress-copy">
-            <span>FORM COMPLETION</span>
-            <strong>{completedCount} / 12 fields</strong>
-          </div>
+          <strong>
+            {safeStepIndex + 1}
+            <i>/</i>
+            {steps.length}
+          </strong>
 
-          <div className="progress-track">
-            <div
-              className="progress-fill"
+          <div className="exterior-wizard-progress-track">
+            <span
               style={{
-                width: `${Math.min((completedCount / 12) * 100, 100)}%`,
+                width: `${((safeStepIndex + 1) / steps.length) * 100}%`,
               }}
             />
           </div>
         </div>
 
-        <div className="builder-layout">
+        <button
+          className="exterior-wizard-reset"
+          type="button"
+          onClick={resetForm}
+        >
+          <ArrowCounterClockwise size={15} />
+          Reset
+        </button>
+      </header>
 
-          {/* LEFT: FORM */}
+      <main className="exterior-wizard-layout">
+        <section className="exterior-wizard-question-panel">
+          <div
+            className="exterior-wizard-question-content"
+            key={currentStep?.key}
+          >
+            <div className="exterior-wizard-eyebrow">
+              <span>{currentStep?.number}</span>
+              {currentStep?.eyebrow}
+              {currentStep?.required && <b>REQUIRED</b>}
+              {currentStep?.optional && <b>OPTIONAL</b>}
+            </div>
 
-          <div className="form-column">
+            <h1>{currentStep?.title}</h1>
 
-            {/* SECTION 01 — HOSTELLER PROPERTY CHECK */}
+            <p className="exterior-wizard-description">
+              {currentStep?.description}
+            </p>
 
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">01</span>
+            <div className="exterior-wizard-answer-area">
+              {renderAnswer()}
+            </div>
 
-                <div>
-                  <h2>Hosteller property reference</h2>
-                  <p>
-                    Identify whether the image should represent an actual
-                    Hosteller property.
-                  </p>
+            {currentStep?.required &&
+              !stepIsAnswered(currentStep) && (
+                <div className="exterior-wizard-required-note">
+                  {currentStep?.type === "space" &&
+                  values.interiorSpace === "Room"
+                    ? "Select a room setup before continuing."
+                    : "This answer is needed before continuing."}
                 </div>
-              </div>
+              )}
 
-              <div className="conditional-panel">
-                <div className="conditional-copy">
-                  <strong>
-                    Will this image feature an existing property from The Hosteller?
-                    <span className="required-mark">*</span>
-                  </strong>
+            <div className="exterior-wizard-question-footer">
+              <span>YOUR ANSWERS UPDATE THE PROMPT IN REAL TIME</span>
 
-                  <span>
-                    Choose Yes when the image should accurately represent
-                    a real Hosteller property. Choose No for a general
-                    hostel interior that does not represent a specific
-                    existing property.
-                  </span>
-                </div>
-
-                <div className="segmented-options">
-                  {["No", "Yes"].map((option) => (
-                    <button
-                      type="button"
-                      key={option}
-                      className={
-                        values.includesHostellerProperty === option
-                          ? "selected"
-                          : ""
-                      }
-                      aria-pressed={
-                        values.includesHostellerProperty === option
-                      }
-                      onClick={() => {
-                        updateValue("includesHostellerProperty", option);
-                      }}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-
-                {isHostellerProperty && (
-                  <div className="conditional-field">
-                    <ReferenceImageUpload
-                      file={referenceImage}
-                      onChange={setReferenceImage}
-                      description="Upload an actual photograph of the Hosteller property's interior. Use a photo of the exact room or space you want to represent. This helps preserve the real room layout, beds, furniture, materials, windows, doors and architectural details. This upload is optional."
-                    />
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* SECTION 02 — PROPERTY & LOCATION */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">02</span>
-
-                <div>
-                  <h2>Property & location</h2>
-                  <p>Where is this interior located?</p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <TextField
-                  label="Hostel / property name"
-                  value={values.propertyName}
-                  onChange={(v) => updateValue("propertyName", v)}
-                  placeholder="e.g. The Hosteller Udaipur"
-                />
-
-                <TextField
-                  label="Hostel location"
-                  value={values.location}
-                  onChange={(v) => updateValue("location", v)}
-                  placeholder="e.g. Udaipur, Rajasthan, India"
-                  required
-                  hint="Include city, region and country. Destination cues are generated from this field."
-                />
-
-                <SelectField
-                  label="Property area"
-                  value={values.propertyArea}
-                  options={options.propertyArea}
-                  onChange={(v) => updateValue("propertyArea", v)}
-                />
-              </div>
-            </section>
-
-            {/* SECTION 03 — ROOM & SPACE */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">03</span>
-
-                <div>
-                  <h2>Room & space</h2>
-                  <p>Define the type and configuration of the interior.</p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <SelectField
-                  label="Room type"
-                  value={values.roomType}
-                  options={options.roomType}
-                  onChange={(v) => updateValue("roomType", v)}
-                  required
-                />
-
-                <SelectField
-                  label="Room configuration"
-                  value={values.roomConfiguration}
-                  options={options.roomConfiguration}
-                  onChange={(v) => updateValue("roomConfiguration", v)}
-                />
-
-                <SelectField
-                  label="Interior space"
-                  value={values.interiorSpace}
-                  options={options.interiorSpace}
-                  onChange={(v) => updateValue("interiorSpace", v)}
-                  required
-                />
-
-                <SelectField
-                  label="Occupancy"
-                  value={values.occupancy}
-                  options={options.occupancy}
-                  onChange={(v) => updateValue("occupancy", v)}
-                />
-              </div>
-
-              <div className="conditional-panel">
-                <div className="conditional-copy">
-                  <strong>Are people visible in this image?</strong>
-                  <span>
-                    Guest details appear only when people are part of
-                    the scene.
-                  </span>
-                </div>
-
-                <div className="segmented-options">
-                  {["No", "Yes"].map((option) => (
-                    <button
-                      type="button"
-                      key={option}
-                      className={
-                        values.peopleVisible === option ? "selected" : ""
-                      }
-                      onClick={() => {
-                        updateValue("peopleVisible", option);
-
-                        if (option === "No") {
-                          updateValue("guestGender", "");
-                        }
-                      }}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-
-                {values.peopleVisible === "Yes" && (
-                  <div className="conditional-field">
-                    <SelectField
-                      label="Guest gender presentation"
-                      value={values.guestGender}
-                      options={options.guestGender}
-                      onChange={(v) => updateValue("guestGender", v)}
-                      hint="Only specify this when it matters to the brief."
-                    />
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* SECTION 04 — VISUAL IDENTITY */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">04</span>
-
-                <div>
-                  <h2>Visual identity</h2>
-                  <p>
-                    The Hosteller's photographic style is fixed across
-                    all interior images.
-                  </p>
-                </div>
-              </div>
-
-              <div className="brand-guardrail">
-                <div className="guardrail-heading">
-                  <Sparkle size={16} />
-                  <strong>Hosteller visual DNA — locked</strong>
-                </div>
-
-                <ul>
-                  <li>Rich natural wood and warm earthy neutrals.</li>
-                  <li>Distinctive, visible yellow accents in #FFE700.</li>
-                  <li>Warm natural highlights and balanced shadows.</li>
-                  <li>Realistic textures and professional photography.</li>
-                  <li>Natural guest movement and genuine expressions.</li>
-                  <li>Accurate architecture, furniture and object placement.</li>
-                </ul>
-              </div>
-            </section>
-
-            {/* SECTION 05 — LIGHT & ENVIRONMENT */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">05</span>
-
-                <div>
-                  <h2>Light & environment</h2>
-                  <p>Describe the conditions inside and outside.</p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <SelectField
-                  label="Lighting"
-                  value={values.lighting}
-                  options={options.lighting}
-                  onChange={(v) => updateValue("lighting", v)}
-                  required
-                />
-
-                <SelectField
-                  label="Weather"
-                  value={values.weather}
-                  options={options.weather}
-                  onChange={(v) => updateValue("weather", v)}
-                  hint="Relevant when windows or outdoor conditions are visible."
-                />
-              </div>
-            </section>
-
-            {/* SECTION 06 — CAMERA & DETAILS */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">06</span>
-
-                <div>
-                  <h2>Camera & details</h2>
-                  <p>
-                    Guide the framing and highlight important elements.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <SelectField
-                  label="Camera perspective"
-                  value={values.cameraPerspective}
-                  options={options.cameraPerspective}
-                  onChange={(v) => updateValue("cameraPerspective", v)}
-                />
-              </div>
-
-              <div className="form-grid single-column">
-                <TextField
-                  label="Specific details"
-                  value={values.specificDetails}
-                  onChange={(v) => updateValue("specificDetails", v)}
-                  placeholder="e.g. Wooden bunk beds, individual reading lamps, lockers, linen, large windows..."
-                  multiline
-                  hint="Mention exact features, furniture or amenities you want to show."
-                />
-              </div>
-            </section>
-
-            {/* SECTION 07 — AI MODEL */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">07</span>
-
-                <div>
-                  <h2>AI model</h2>
-                  <p>
-                    Choose which AI platform this prompt is intended for.
-                  </p>
-                </div>
-              </div>
-
-              <div className="interior-field">
-                <span className="field-label">Generate prompt for</span>
-
-                <div className="choice-chips">
-                  {modelOptions.map((model) => (
-                    <button
-                      type="button"
-                      key={model.value}
-                      className={`choice-chip ${
-                        values.aiModel === model.value ? "selected" : ""
-                      }`}
-                      onClick={() => updateValue("aiModel", model.value)}
-                    >
-                      {values.aiModel === model.value && (
-                        <Check size={13} weight="bold" />
-                      )}
-                      {model.label}
-                    </button>
-                  ))}
-                </div>
-
-                <span className="field-hint">
-                  The prompt structure and instructions adapt to the
-                  selected model. The Hosteller visual identity stays fixed.
-                </span>
-              </div>
-            </section>
-
-            {/* GENERIC REFERENCE IMAGE — WHEN NO IS SELECTED */}
-
-            {!isHostellerProperty && (
-              <ReferenceImageUpload
-                file={referenceImage}
-                onChange={setReferenceImage}
-                description="Upload an optional inspiration or reference photo for the interior. It can guide the general atmosphere, materials, furniture style or composition. It does not need to be an actual Hosteller property."
-              />
-            )}
-
-            {/* FORM FOOTER */}
-
-            <div className="form-footer">
               <button
-                className="reset-button"
-                onClick={resetForm}
+                type="button"
+                className="exterior-wizard-next"
+                onClick={goNext}
+                disabled={Boolean(
+                  currentStep?.required &&
+                  !stepIsAnswered(currentStep)
+                )}
               >
-                <ArrowCounterClockwise size={15} />
-                Reset form
+                {safeStepIndex === steps.length - 1
+                  ? requiredComplete
+                    ? "Finish & copy prompt"
+                    : "Review required answers"
+                  : "Continue"}
+                <span>→</span>
               </button>
-
-              <span>
-                <Info size={14} />
-                Fields marked * are required.
-              </span>
             </div>
           </div>
+        </section>
 
-          {/* RIGHT: PROMPT PREVIEW */}
+        <aside
+          className={`exterior-wizard-live-panel ${
+            showPreview ? "is-expanded" : "is-collapsed"
+          }`}
+        >
+          <div className="exterior-wizard-live-header">
+            <div className="exterior-wizard-live-title">
+              <span className="exterior-wizard-live-icon">
+                <Sparkle size={16} weight="fill" />
+              </span>
 
-          <aside className="prompt-column">
-            <div className="prompt-card">
-              <div className="prompt-card-heading">
-                <div className="prompt-card-title">
-                  <div className="prompt-sparkle">
-                    <Sparkle size={17} weight="fill" />
-                  </div>
-
-                  <div>
-                    <span>LIVE OUTPUT · {selectedModel.toUpperCase()}</span>
-                    <h3>Your master prompt</h3>
-                  </div>
-                </div>
-
-                <span className="live-indicator">LIVE</span>
+              <div>
+                <span>LIVE PROMPT · {selectedModel.toUpperCase()}</span>
+                <h2>Prompt preview</h2>
               </div>
-
-              <div className="prompt-intro">
-                Your prompt updates automatically as you fill in the form
-                and change the AI model. Destination-specific details are
-                added from the location.
-              </div>
-
-              <div className="prompt-divider" />
-
-              {showPreview && (
-                <div className="prompt-preview">
-                  {prompt.split("\n\n").map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
-                </div>
-              )}
-
-              <div className="prompt-note">
-                <Info size={15} />
-
-                <p>
-                  {isHostellerProperty
-                    ? "You selected an existing Hosteller property. Attach the actual interior reference image first, then copy the prompt. The image upload is optional."
-                    : "You selected a general hostel interior. An optional inspiration image can guide the visual direction. Copy the image first, then copy the prompt."}
-                </p>
-              </div>
-
-              <div className="prompt-card-footer">
-                <button
-                  className="preview-toggle"
-                  onClick={() => setShowPreview((current) => !current)}
-                >
-                  <Eye size={15} />
-                  {showPreview ? "Hide preview" : "Show preview"}
-                </button>
-
-                <button
-                  className="copy-prompt-button"
-                  onClick={copyPrompt}
-                  disabled={!requiredComplete}
-                >
-                  {copied ? (
-                    <Check size={16} />
-                  ) : (
-                    <Copy size={16} />
-                  )}
-
-                  {copied ? "Copied" : "Copy prompt"}
-                </button>
-              </div>
-
-              <CopyImageButton file={referenceImage} />
-
-              {!requiredComplete && (
-                <div className="prompt-validation">
-                  Select Yes or No and complete the required fields to
-                  copy your prompt.
-                </div>
-              )}
             </div>
 
-            {/* BRAND GUARDRAILS */}
+            <span className="exterior-wizard-live-dot">LIVE</span>
+          </div>
 
-            <div className="brand-guardrail">
-              <div className="guardrail-heading">
-                <Sparkle size={16} />
-                <strong>Brand guardrails</strong>
-              </div>
+          <p className="exterior-wizard-live-intro">
+            This updates as each answer is selected.
+          </p>
 
-              <ul>
-                <li>Use the exact yellow #FFE700.</li>
-                <li>Yellow accents must remain clearly visible.</li>
-                <li>Maintain realistic room proportions and layouts.</li>
-                <li>Keep furniture and amenities physically consistent.</li>
-                <li>Preserve natural human anatomy and posture.</li>
-                <li>Do not invent signage, logos or facilities.</li>
-              </ul>
-            </div>
+          {showPreview && (
+            <pre className="exterior-wizard-prompt-text">
+              {prompt}
+            </pre>
+          )}
 
-            <div className="prompt-note">
-              <Info size={15} />
+          <div className="exterior-wizard-prompt-meta">
+            {values.aiModel === "chatgpt"
+              ? `${prompt.length}/${CHATGPT_LIMIT} characters`
+              : `${prompt.length.toLocaleString()} characters`}
 
-              <p>
-                {isHostellerProperty
-                  ? "The uploaded property photo takes priority over generic destination architecture and styling cues."
-                  : "The entered location guides the destination character without forcing unrelated landmarks, views or regional details into the interior."}
-              </p>
-            </div>
-          </aside>
-        </div>
-      </div>
+            {!requiredComplete && (
+              <span>Required fields incomplete</span>
+            )}
+          </div>
+
+          <div className="exterior-wizard-prompt-actions">
+            <button
+              type="button"
+              className="exterior-wizard-preview-toggle"
+              onClick={() => setShowPreview((v) => !v)}
+            >
+              <Eye size={15} />
+              {showPreview ? "Collapse" : "Expand"}
+            </button>
+
+            <button
+              type="button"
+              className="exterior-wizard-copy"
+              onClick={copyPrompt}
+              disabled={!requiredComplete}
+            >
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? "Copied" : "Copy prompt"}
+            </button>
+          </div>
+
+          <div
+            className={`exterior-wizard-image-copy ${
+              referenceImage ? "has-image" : ""
+            }`}
+          >
+            <CopyImageButton file={referenceImage} />
+          </div>
+
+          <div className="exterior-wizard-live-note">
+            {isHosteller
+              ? "The actual Hosteller interior reference is the source of truth. Preserve its layout, furniture, architecture and materials."
+              : "Create an authentic hostel interior using the selected space, room setup and destination."}
+          </div>
+        </aside>
+      </main>
     </div>
   );
 }

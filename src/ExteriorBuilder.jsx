@@ -7,22 +7,29 @@ import {
   Check,
   Copy,
   Eye,
-  Info,
   Sparkle,
 } from "@phosphor-icons/react";
 
 import "./InteriorBuilder.css";
+import "./ExteriorWizard.css";
+
 import {
   ReferenceImageUpload,
   CopyImageButton,
 } from "./ReferenceImageTools";
+
 import { buildDestinationContext } from "./destinationContext";
+import {
+  buildBrandColorDirection,
+  buildCompactChatGPTVisualContext,
+} from "./assets/brandColorDirection";
 
 /* -------------------------------------------------------
-   FIXED BRAND SETTINGS
+   SETTINGS
 ------------------------------------------------------- */
 
 const HOSTELLER_YELLOW = "#FFE700";
+const CHATGPT_LIMIT = 1800;
 
 const modelOptions = [
   { value: "chatgpt", label: "ChatGPT" },
@@ -30,18 +37,13 @@ const modelOptions = [
   { value: "claude", label: "Claude" },
 ];
 
-/* -------------------------------------------------------
-   INITIAL VALUES
-------------------------------------------------------- */
-
 const initialValues = {
   includesHostellerProperty: "",
   propertyName: "",
   location: "",
-  buildingType: "",
-  architectureStyle: "",
+  sceneType: "",
   surroundings: "",
-  viewpoint: "",
+  lensChoice: "",
   timeOfDay: "",
   weather: "",
   season: "",
@@ -51,40 +53,34 @@ const initialValues = {
   landscapeElements: [],
   specificDetails: "",
   photoDirection: "",
+  photographicFilter: "Natural / Original",
   aiModel: "chatgpt",
 };
 
 /* -------------------------------------------------------
-   FORM OPTIONS
+   OPTIONS
 ------------------------------------------------------- */
 
 const options = {
-  buildingType: [
-    "Independent building",
-    "Heritage building",
-    "Apartment conversion",
-    "Standalone hostel",
-    "Hotel / resort",
-    "Palace / heritage monument",
-    "Restaurant / café",
-    "Commercial building",
-    "Beach-facing property",
-    "Other",
+  hostellerSceneTypes: [
+    "Hosteller building / facade",
+    "Hosteller entrance",
+    "Hosteller courtyard / outdoor area",
+    "Hosteller rooftop / terrace",
+    "Hosteller property with surrounding landscape",
   ],
 
-  architectureStyle: [
-    "Contemporary",
-    "Traditional",
-    "Rustic",
-    "Minimal",
-    "Industrial",
-    "Heritage",
-    "Colonial",
-    "Indo-European",
-    "Rajasthani",
-    "Mediterranean",
-    "Coastal",
-    "Not applicable",
+  generalSceneTypes: [
+    "Beach / shoreline",
+    "Café / restaurant exterior",
+    "Scenic viewpoint / landscape",
+    "Street / neighbourhood",
+    "Lakeside / waterfront",
+    "Mountain / hill setting",
+    "Outdoor social / activity space",
+    "Heritage site / landmark",
+    "Nature / greenery",
+    "Other exterior scene",
   ],
 
   surroundings: [
@@ -104,20 +100,46 @@ const options = {
     "Public square",
   ],
 
-  viewpoint: [
-    "Front elevation",
-    "Side elevation",
-    "Wide facade",
-    "Street-level",
-    "Entrance close-up",
-    "Angled view",
-    "Courtyard",
-    "Rooftop",
-    "Elevated view",
-    "Aerial view",
-    "Landscape view",
-    "Eye-level",
+  lensChoice: [
+    "0.5x — Ultra-wide phone lens",
+    "18mm — Ultra-wide",
+    "24mm — Wide-angle",
+    "30mm — Natural wide",
+    "35mm — Documentary",
+    "50mm — Natural perspective",
+    "60mm — Detail",
+    "85mm — Portrait / compressed",
+    "Fisheye — Creative distortion",
   ],
+
+  lensDescriptions: {
+    "0.5x — Ultra-wide phone lens":
+      "Captures a very wide scene, like a phone's 0.5x camera.",
+
+    "18mm — Ultra-wide":
+      "Shows a lot of the surroundings with a dramatic wide perspective.",
+
+    "24mm — Wide-angle":
+      "A wide view that works well for buildings and landscapes.",
+
+    "30mm — Natural wide":
+      "A balanced wide editorial look without excessive distortion.",
+
+    "35mm — Documentary":
+      "A natural travel-photography perspective, close to what the eye sees.",
+
+    "50mm — Natural perspective":
+      "A balanced perspective for subjects and everyday scenes.",
+
+    "60mm — Detail":
+      "A tighter view for selected details and subjects.",
+
+    "85mm — Portrait / compressed":
+      "Separates people or subjects from the background.",
+
+    "Fisheye — Creative distortion":
+      "A strongly curved, immersive wide-angle effect.",
+  },
 
   timeOfDay: [
     "Sunrise",
@@ -184,132 +206,197 @@ const options = {
   ],
 };
 
+const photographicFilters = [
+  "Natural / Original",
+  "Golden Vintage",
+  "Black & White Grain",
+  "Flash Photography",
+];
+
 /* -------------------------------------------------------
-   FORM FIELD COMPONENTS
+   HELPERS
 ------------------------------------------------------- */
 
-function SelectField({
-  label,
-  value,
-  options,
-  onChange,
-  required = false,
-  hint,
-}) {
-  return (
-    <label className="interior-field">
-      <span className="field-label">
-        {label}
-        {required && <span className="required-mark">*</span>}
-      </span>
-
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">
-          Select {label.toLowerCase()}
-        </option>
-
-        {options.map((option) => (
-          <option value={option} key={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-
-      {hint && (
-        <span className="field-hint">{hint}</span>
-      )}
-    </label>
-  );
+function getSceneTypeOptions(values) {
+  return values.includesHostellerProperty === "Yes"
+    ? options.hostellerSceneTypes
+    : options.generalSceneTypes;
 }
 
-function TextField({
-  label,
-  value,
-  onChange,
-  placeholder,
-  required = false,
-  multiline = false,
-  hint,
-}) {
-  return (
-    <label className="interior-field">
-      <span className="field-label">
-        {label}
-        {required && <span className="required-mark">*</span>}
-      </span>
-
-      {multiline ? (
-        <textarea
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-          rows={4}
-        />
-      ) : (
-        <input
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-        />
-      )}
-
-      {hint && (
-        <span className="field-hint">{hint}</span>
-      )}
-    </label>
-  );
+function shortText(value, max = 100) {
+  const clean = String(value || "").trim();
+  return clean.length > max
+    ? `${clean.slice(0, max - 1).trim()}…`
+    : clean;
 }
 
-function MultiSelectField({
-  label,
-  values,
-  options,
-  onChange,
-  hint,
-}) {
-  const toggleOption = (option) => {
-    onChange(
-      values.includes(option)
-        ? values.filter((item) => item !== option)
-        : [...values, option]
-    );
-  };
+function fitChatGPTPrompt(base, optionalLines = []) {
+  let result = base.trim();
 
-  return (
-    <div className="interior-field">
-      <span className="field-label">{label}</span>
+  optionalLines.forEach((line) => {
+    if (!line) return;
+    const next = `${result}\n${line}`;
 
-      <div className="choice-chips">
-        {options.map((option) => (
-          <button
-            type="button"
-            key={option}
-            className={`choice-chip ${
-              values.includes(option) ? "selected" : ""
-            }`}
-            onClick={() => toggleOption(option)}
-          >
-            {values.includes(option) && (
-              <Check size={13} weight="bold" />
-            )}
+    if (next.length <= CHATGPT_LIMIT) {
+      result = next;
+    }
+  });
 
-            {option}
-          </button>
-        ))}
-      </div>
+  return result.slice(0, CHATGPT_LIMIT).trimEnd();
+}
 
-      {hint && (
-        <span className="field-hint">{hint}</span>
-      )}
-    </div>
-  );
+function getLensDirection(lens) {
+  if (!lens) {
+    return "Use a natural, balanced lens perspective without strong distortion.";
+  }
+
+  return `${lens}. Follow the selected focal length's natural optical characteristics. Do not change the reference photo's original camera angle or crop.`;
+}
+
+function getFilterDirection(filter) {
+  if (filter === "Golden Vintage") {
+    return "Warm honey highlights, gentle amber midtones, subtle glow and fine 35mm grain. Preserve brightness, natural colours and clear detail. No sepia or heavy orange tint.";
+  }
+
+  if (filter === "Black & White Grain") {
+    return `Neutral monochrome, charcoal blacks, silver highlights and fine 35mm grain. Exactly two small physical accents in ${HOSTELLER_YELLOW}; all else strictly monochrome.`;
+  }
+
+  if (filter === "Flash Photography") {
+    return "Direct on-camera flash photography: crisp foreground, bright subjects, punchy highlights, defined natural shadows and a candid editorial nightlife feel. Preserve realistic ambient background light and colours. No flashlight beam, torch effect, excessive glare or blown-out faces.";
+  }
+
+  return "Natural / Original: preserve natural colours, existing brightness, balanced contrast, realistic skin tones and crisp details.";
+}
+
+function getPeopleDirection(values) {
+  if (values.peoplePresent === "None") {
+    return "No people visible. Preserve the scene without adding people.";
+  }
+
+  return `People: ${values.peoplePresent}${
+    values.peopleGender
+      ? `, ${values.peopleGender}`
+      : ""
+  }. Faces must be sharp, detailed and recognisable, with natural expressions, realistic skin, correct anatomy and genuine interaction.`;
 }
 
 /* -------------------------------------------------------
-   MODEL INSTRUCTIONS
+   CHATGPT PROMPT — MAX 1800 CHARACTERS
+------------------------------------------------------- */
+
+function buildCompactChatGPTExteriorPrompt(
+  values,
+  hasReferenceImage
+) {
+  const isHosteller =
+    values.includesHostellerProperty === "Yes";
+
+  const isBlackAndWhite =
+    values.photographicFilter === "Black & White Grain";
+
+  const referenceInstructions = hasReferenceImage
+    ? `EDIT THE ATTACHED REFERENCE PHOTO. Do not recreate it.
+
+PRESERVE THE PROPERTY
+Keep its complete original composition, crop, camera angle, perspective, architecture, layout, materials, colours, brightness, sky, lighting, shadows and atmosphere. Keep every visible object in its exact position. Preserve ALL signs, lettering and symbols exactly, especially "#GETUPGO" if visible. Never erase, replace, rewrite, cover or obscure them.
+
+ONLY ADD REQUESTED PEOPLE
+Do not move, remove, replace or redesign anything else.`
+    : `CREATE ONE photorealistic exterior photograph from the scene brief. Follow the selected location and surroundings. Do not invent unrelated buildings, landmarks, signs or objects.`;
+
+  const base = `$imagegen
+${referenceInstructions}
+
+PEOPLE QUALITY
+Integrate people naturally with correct scale, perspective, lighting and shadows. Faces must be clear, detailed and recognisable. Natural expressions, realistic skin, hands, anatomy and clothing. Show genuine activity. No blurry, waxy, duplicated or distorted people.
+
+IMAGE QUALITY
+Professional travel editorial photography. Crisp details, realistic textures, balanced exposure and natural contrast. Preserve original brightness and atmosphere.
+
+COLOUR
+Preserve existing Hosteller yellow accents (#FFE700). For new images, include at least two visible physical accents in exact #FFE700. Never replace existing colours or apply a global yellow filter.`;
+
+  let destination = "";
+
+  try {
+    destination = buildCompactChatGPTVisualContext({
+      location: values.location,
+      timeOfDay: values.timeOfDay,
+      category: "exterior",
+    });
+  } catch {
+    destination = "";
+  }
+
+  const filter = getFilterDirection(
+    values.photographicFilter
+  );
+
+  const optionalLines = [
+    values.propertyName &&
+      `PLACE: ${shortText(values.propertyName, 65)}`,
+
+    values.location &&
+      `LOCATION: ${shortText(values.location, 65)}`,
+
+    values.sceneType &&
+      `MAIN SCENE: ${values.sceneType}`,
+
+    values.surroundings &&
+      `SURROUNDINGS: ${values.surroundings}`,
+
+    values.lensChoice &&
+      `LENS: ${getLensDirection(values.lensChoice)}`,
+
+    values.timeOfDay &&
+      `TIME: ${values.timeOfDay}`,
+
+    values.weather &&
+      `WEATHER: ${values.weather}`,
+
+    values.season &&
+      `SEASON: ${values.season}`,
+
+    getPeopleDirection(values),
+
+    values.activity &&
+      `ACTIVITY: ${shortText(values.activity, 100)}`,
+
+    `FILTER: ${shortText(filter, 170)}`,
+
+    isBlackAndWhite
+      ? "Keep exactly two small yellow accents; all else monochrome."
+      : values.photographicFilter === "Flash Photography"
+        ? "Apply flash lighting without changing property details or creating a torch beam."
+        : "Preserve original colours and natural lighting unless the selected finish requires a subtle grade.",
+
+    values.landscapeElements?.length &&
+      `ENVIRONMENT: ${shortText(values.landscapeElements.join(", "), 85)}`,
+
+    values.specificDetails &&
+      `DETAILS: ${shortText(values.specificDetails, 100)}`,
+
+    destination &&
+      `DESTINATION: ${shortText(destination, 110)}`,
+
+    isHosteller
+      ? "The actual Hosteller property reference is the source of truth."
+      : "Keep the selected outdoor place as the main subject.",
+
+    values.photoDirection &&
+      `PHOTO DIRECTION: ${shortText(values.photoDirection, 90)}`,
+
+    hasReferenceImage
+      ? "Only requested people and the selected photographic finish may change. Preserve everything else."
+      : "Create one finished photograph.",
+  ];
+
+  return fitChatGPTPrompt(base, optionalLines);
+}
+
+/* -------------------------------------------------------
+   DETAILED MODEL PROMPTS
 ------------------------------------------------------- */
 
 function buildModelInstructions(model) {
@@ -317,25 +404,27 @@ function buildModelInstructions(model) {
     return `
 IMAGE GENERATION — GEMINI NANO BANANA
 
-Generate ONE completely new, photorealistic exterior photograph using the complete written brief below.
+Generate ONE photorealistic exterior photograph using the complete brief.
 
-Use the selected scene type, location, building type, architectural style, surroundings, viewpoint, weather and time of day accurately.
+Follow the selected scene, destination, surroundings, lens, lighting, people and photographic finish.
 
-COMPULSORY HOSTELLER YELLOW:
-Use the exact colour ${HOSTELLER_YELLOW} as the only yellow shade. Include at least two clearly visible exterior accents in this exact colour, integrated naturally into suitable physical elements. Do not substitute mustard, gold, amber, ochre or another yellow shade. Do not apply a yellow filter.
+The scene may be a building, cafe, beach, scenic viewpoint, landscape, lakeside, street or outdoor social setting. Do not force a building into a natural scene.
+
+LENS:
+Follow the selected focal length and optical characteristics. Preserve the original perspective when editing a reference image.
+
+PEOPLE:
+When requested, show realistic, sharp faces, natural expressions, correct anatomy, believable clothing and genuine interaction.
+
+HOSTELLER YELLOW:
+Use exact ${HOSTELLER_YELLOW} on at least two clearly visible physical exterior accents in new images. No mustard, gold, amber or ochre. For reference edits, preserve existing colours and details.
 
 NO VISIBLE BRANDING:
-Do not generate any logo, brand name, emblem, signage, lettering, readable text, watermark or invented symbol.
+No logos, brand names, signage, lettering, readable text, watermarks or invented symbols.
 
-ARCHITECTURAL REALISM:
-Maintain believable building proportions, materials, windows, entrances, facade construction, perspective and environmental context. Do not invent unsupported architecture or landmarks.
+Maintain realistic architecture, scale, materials, natural lighting and perspective. Follow destination cues without inventing landmarks.
 
-DESTINATION ACCURACY:
-Follow the destination-specific visual context in the brief. Use only locally appropriate details and avoid combining unrelated landscapes or architectural styles.
-
-Create a professional hospitality and travel editorial photograph, not a 3D render or an imaginary architectural concept.
-
-Return one finished image, not an explanation.
+Create professional hospitality and travel editorial photography, not a 3D render. Return one image.
 `;
   }
 
@@ -343,27 +432,27 @@ Return one finished image, not an explanation.
     return `
 EXTERIOR PHOTOGRAPHY PROMPT PREPARATION — CLAUDE
 
-Act as a professional hospitality, travel and architectural photographer and image-prompt writer.
+Act as a professional hospitality, travel and architectural photographer.
 
-Translate the supplied scene brief into one detailed, ready-to-use image-generation prompt.
+Translate the scene brief into one detailed image-generation prompt.
 
-Preserve the scene type, property or place, location, building type, architectural style, surroundings, viewpoint, weather, season, time of day and selected details.
+Follow the selected scene, place, location, surroundings, lens, lighting, people and photographic finish.
 
-COMPULSORY BRAND YELLOW:
-The exact approved colour is ${HOSTELLER_YELLOW}. Require at least two clearly visible physical exterior accents in this exact colour. Do not use mustard, gold, amber, ochre or any other yellow shade. Do not use a yellow filter.
+LENS:
+Use the selected focal length and its natural optical properties. Avoid unwanted distortion unless fisheye is selected. When a reference photo is attached, preserve its original perspective and crop.
+
+PEOPLE:
+Faces must be sharp, detailed and recognisable. Ensure realistic skin, hands, anatomy, natural expressions and genuine interaction.
+
+HOSTELLER YELLOW:
+Use exact ${HOSTELLER_YELLOW} on at least two visible physical exterior accents in newly created images. Do not substitute mustard, gold, amber or ochre.
 
 NO VISIBLE BRANDING:
-No logos, brand names, emblems, lettering, readable text, signage, branded boards, watermarks or invented symbols.
+No logos, brand names, signage, lettering, readable text, watermarks or invented symbols.
 
-DESTINATION ACCURACY:
-Use the destination-specific cues supplied in the brief. Keep the destination recognisable without adding unrelated landmarks, architecture or landscapes.
+Maintain realistic architecture when present, natural lighting, materials, scale and perspective. Do not invent landmarks or unsupported features.
 
-PHOTOGRAPHIC REALISM:
-Use professional hospitality and travel editorial photography. Maintain realistic building proportions, architectural details, natural lighting, physical materials, perspective, reflections, shadows and environmental context.
-
-Do not invent landmarks, building features or amenities that have not been specified.
-
-Return one complete image-generation prompt only. Do not claim to generate the image itself if image-generation capability is unavailable.
+Return one complete image-generation prompt only.
 `;
   }
 
@@ -374,39 +463,22 @@ Return one complete image-generation prompt only. Do not claim to generate the i
    EXTERIOR PROMPT BUILDER
 ------------------------------------------------------- */
 
-function buildExteriorPrompt(values) {
-  const add = (label, value) =>
-    value ? `${label}: ${value}.` : "";
+function buildExteriorPrompt(values, hasReferenceImage) {
+  if (values.aiModel === "chatgpt") {
+    return buildCompactChatGPTExteriorPrompt(
+      values,
+      hasReferenceImage
+    );
+  }
 
-  const isHostellerProperty =
+  const isHosteller =
     values.includesHostellerProperty === "Yes";
 
-  const subjectName =
-    values.propertyName ||
-    (isHostellerProperty
-      ? "The Hosteller property"
-      : "the specified exterior location");
+  const isBlackAndWhite =
+    values.photographicFilter === "Black & White Grain";
 
-  const landscape = values.landscapeElements.join(", ");
-
-  const people =
-    values.peoplePresent === "None"
-      ? "No people should be visible in the scene."
-      : `People present: ${values.peoplePresent}${
-          values.peopleGender &&
-          values.peopleGender !== "Not specified"
-            ? `, with ${values.peopleGender.toLowerCase()} gender presentation`
-            : ""
-        }.`;
-
-  const activity =
-    values.peoplePresent === "None"
-      ? ""
-      : add("Activity / arrival moment", values.activity);
-
-  const photoDirection =
-    values.photoDirection.trim() ||
-    "Use natural, realistic hospitality and architectural editorial photography.";
+  const add = (label, value) =>
+    value ? `${label}: ${value}.` : "";
 
   const destinationContext = buildDestinationContext(
     values.location,
@@ -416,119 +488,334 @@ function buildExteriorPrompt(values) {
     }
   );
 
-  const propertyBrief = [
-    add(
-      "Scene type",
-      isHostellerProperty
-        ? "Existing Hosteller property"
-        : "Other exterior location"
-    ),
-    add("Property / place", subjectName),
-    add("Location", values.location),
+  const brandDirection = isBlackAndWhite
+    ? ""
+    : buildBrandColorDirection(values, {
+        category: "exterior",
+      });
 
-    destinationContext,
+  const people = getPeopleDirection(values);
 
-    add("Building type / facade", values.buildingType),
-    add("Architecture style", values.architectureStyle),
-    add("Viewpoint / framing", values.viewpoint),
-    add("Surroundings", values.surroundings),
-    add("Weather and sky conditions", values.weather),
-    add("Season", values.season),
-    add("Time and lighting conditions", values.timeOfDay),
-    people,
-    activity,
-    add("Landscape and environmental elements", landscape),
-    add("Specific architectural / scene details", values.specificDetails),
-    add("Photo direction", photoDirection),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const referenceDirection = hasReferenceImage
+    ? `
+REFERENCE PHOTO ACCURACY
 
-  const visualDirection = `
-PHOTOGRAPHIC STYLE
+Treat the attached photo as the source of truth. Preserve its original composition, crop, angle, perspective, architecture, scenery, layout, colours, brightness, sky, lighting, shadows and all visible objects.
 
-Create a professional hospitality and travel editorial photograph. Use vibrant but natural colours, clear lighting, crisp details, realistic materials, balanced contrast and believable shadows.
+Preserve every sign and lettering exactly, including "#GETUPGO" if present. Do not erase or obscure existing text.
 
-Show the complete environment clearly. Keep the building, landscape or place as the main subject. Use a natural foreground, middle-ground and background where appropriate.
+Only add requested people and apply the selected photographic finish. Do not redesign or replace anything else.
+`
+    : `
+SCENE ACCURACY
 
-COMPULSORY HOSTELLER YELLOW
-
-Use the exact colour ${HOSTELLER_YELLOW} as the only yellow shade in the image. Include at least TWO clearly visible physical exterior accents in this exact colour. Suitable applications include doors, window frames, facade details, railings, outdoor seating, umbrellas, planters or other appropriate scene elements.
-
-Do not use mustard, gold, amber, ochre, lemon yellow, orange-yellow or any other variation. Do not apply a yellow filter over the whole photograph.
-
-NO VISIBLE BRANDING
-
-Do not generate logos, brand names, emblems, signage, lettering, typography, readable text, branded boards, watermarks or invented symbols.
-
-DESTINATION AUTHENTICITY
-
-Use the destination-specific visual context in the scene brief to establish a believable sense of place. Do not combine unrelated regional features or force every destination cue into one frame.
+Follow the written scene brief. Do not invent unrelated landmarks, buildings, amenities or unsupported features.
 `;
 
-  const architectureRules = isHostellerProperty
+  const propertyDirection = isHosteller
     ? `
 HOSTELLER PROPERTY ACCURACY
 
-Show the selected Hosteller property as a real building in its actual destination.
+Preserve the property's exact identity, facade, entrance, windows, balconies, terrace, proportions, materials and visible details when a reference photo is attached.
 
-When an actual exterior reference image is attached, treat it as the primary source of truth for the building.
-
-Preserve its building identity, facade, entrance, windows, balconies, terraces, proportions, materials and visible architectural details.
-
-Do not invent or redesign the property. Do not add unsupported amenities, extra floors, windows, balconies or entrances.
-
-Destination context may inform the surrounding landscape, atmosphere and locally appropriate details. It must never override the actual building shown in the reference photograph.
-
-If no reference image is attached, follow the written property details and do not pretend an unprovided reference image exists.
+Do not redesign or invent property features. Destination context may guide surroundings but must never override the actual property.
 `
     : `
-EXTERIOR LOCATION ACCURACY
-
-Photograph the selected place or building, not a hostel unless one is specifically included in the brief.
-
-The scene may be a restaurant, café, lakeside location, beach-facing property, viewpoint, street, palace, heritage building or another exterior setting.
+EXTERIOR SCENE ACCURACY
 
 Keep the selected place and its environment as the main subject. Do not insert an unrelated hostel or building.
 
-Preserve believable architecture, landscape, scale, materials and destination context. Do not invent landmarks or unsupported features.
-
-An optional reference image may guide the scene's general appearance, but do not reproduce unrelated property features.
+The scene may be a beach, cafe, restaurant, lakeside location, viewpoint, street, heritage site, mountain landscape or outdoor social setting.
 `;
 
-  if (values.aiModel === "chatgpt") {
-    return `$imagegen
-
-Create ONE completely new, photorealistic exterior photograph using the brief below. Generate the image now.
-
-EXTERIOR SCENE
-${propertyBrief}
-
-PHOTOGRAPHIC STYLE
-Professional hospitality and travel editorial photography. Use vibrant natural colour, clear lighting, crisp details, realistic materials, balanced contrast and believable shadows. Show the location and its surroundings clearly.
-
-COMPULSORY BRAND YELLOW
-Use the exact colour ${HOSTELLER_YELLOW} as the ONLY yellow shade. Include at least TWO clearly visible physical exterior accents in this exact yellow. Integrate them naturally into suitable elements such as doors, windows, facade details, railings, outdoor seating, umbrellas or planters. Do not use mustard, gold, amber, ochre or any other yellow shade. Do not apply a yellow filter.
-
-SCENE ACCURACY
-${architectureRules}
-
-NO VISIBLE BRANDING
-Do not show any logo, brand name, emblem, signage, lettering, readable text, branded boards, watermark or invented symbol.
-
-Create one finished landscape photograph. Return the image itself, not a text description.`;
-  }
+  const propertyBrief = [
+    add("Place", values.propertyName),
+    add("Location", values.location),
+    add("Main scene", values.sceneType),
+    add("Surroundings", values.surroundings),
+    add("Lens", values.lensChoice),
+    add("Time", values.timeOfDay),
+    add("Weather", values.weather),
+    add("Season", values.season),
+    people,
+    add("Activity", values.activity),
+    add("Environment details", values.landscapeElements.join(", ")),
+    add("Specific details", values.specificDetails),
+    add("Photo direction", values.photoDirection),
+    add("Photographic finish", values.photographicFilter),
+    destinationContext,
+  ].filter(Boolean).join("\n");
 
   return [
     buildModelInstructions(values.aiModel),
     "EXTERIOR SCENE BRIEF",
     propertyBrief,
-    visualDirection,
-    architectureRules,
-    "Create one finished exterior photograph that follows the brief. Preserve the selected place and do not introduce unrelated buildings or objects.",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+    referenceDirection,
+    propertyDirection,
+    `PHOTOGRAPHIC FINISH: ${getFilterDirection(values.photographicFilter)}`,
+    brandDirection,
+    `
+IMAGE QUALITY
+
+Professional hospitality and travel editorial photography. Natural textures, balanced contrast, realistic shadows and clear details.
+
+LENS AND CAMERA
+
+Follow the selected lens characteristics. Do not introduce unwanted distortion or alter the composition of an attached reference photograph.
+
+PEOPLE
+
+When requested, people must have clear faces, realistic anatomy, detailed clothing, natural expressions and believable interaction. Keep them sharp and properly integrated into the scene.
+
+NO VISIBLE BRANDING
+
+No logos, brand names, signage, readable text, watermarks or invented symbols.
+
+Create one finished exterior photograph.
+`,
+  ].filter(Boolean).join("\n\n");
+}
+
+/* -------------------------------------------------------
+   WIZARD STEPS
+------------------------------------------------------- */
+
+function getExteriorSteps(values) {
+  const steps = [
+    {
+      key: "includesHostellerProperty",
+      number: "01",
+      eyebrow: "THE SUBJECT",
+      title: "What are we photographing?",
+      description:
+        "Is this image of an existing Hosteller property, or another exterior place?",
+      type: "choice",
+      options: ["No", "Yes"],
+      required: true,
+      labels: {
+        No: "Another exterior place",
+        Yes: "A Hosteller property",
+      },
+    },
+  ];
+
+  if (values.includesHostellerProperty) {
+    steps.push({
+      key: "referenceImage",
+      number: "02",
+      eyebrow: "REFERENCE IMAGE · OPTIONAL",
+      title:
+        values.includesHostellerProperty === "Yes"
+          ? "Add the actual property photo"
+          : "Add a reference image",
+      description:
+        values.includesHostellerProperty === "Yes"
+          ? "Upload the actual property photograph. The image will guide the preservation of its real architecture and details."
+          : "Add an optional image for the location, landscape or composition.",
+      type: "reference",
+      optional: true,
+    });
+  }
+
+  const number = (n) => String(n).padStart(2, "0");
+
+  const add = (step) =>
+    steps.push({
+      number: number(steps.length + 1),
+      ...step,
+    });
+
+  add({
+    key: "propertyName",
+    eyebrow: "PLACE",
+    title: "What is this place called?",
+    description:
+      "Add the property or location name. You can skip this if it is not relevant.",
+    type: "text",
+    placeholder:
+      values.includesHostellerProperty === "Yes"
+        ? "e.g. The Hosteller Manali"
+        : "e.g. Varkala Beach, Kerala",
+    optional: true,
+  });
+
+  add({
+    key: "location",
+    eyebrow: "DESTINATION",
+    title: "Where is it located?",
+    description:
+      "Enter the city, region and country for destination-specific context.",
+    type: "text",
+    placeholder: "e.g. Varkala, Kerala, India",
+    required: true,
+  });
+
+  add({
+    key: "sceneType",
+    eyebrow: "SCENE",
+    title: "What is the main scene?",
+    description:
+      values.includesHostellerProperty === "Yes"
+        ? "Choose the part of the Hosteller property or its surroundings that should be the focus."
+        : "Choose the main exterior setting. It can be a building, landscape, beach or a place where people are spending time.",
+    type: "choice",
+    options: getSceneTypeOptions(values),
+    required: true,
+  });
+
+  add({
+    key: "surroundings",
+    eyebrow: "ENVIRONMENT",
+    title: "What surrounds the scene?",
+    description:
+      "Choose the environment that defines the setting.",
+    type: "choice",
+    options: options.surroundings,
+    required: true,
+  });
+
+  add({
+    key: "lensChoice",
+    eyebrow: "LENS",
+    title: "Which lens should we use?",
+    description:
+      "Choose the camera lens look. Each option changes the perspective and amount of the scene captured.",
+    type: "choice",
+    options: options.lensChoice,
+    descriptions: options.lensDescriptions,
+    optional: true,
+  });
+
+  add({
+    key: "timeOfDay",
+    eyebrow: "LIGHT",
+    title: "What time should it be?",
+    description:
+      "This sets the lighting and sky direction.",
+    type: "choice",
+    options: options.timeOfDay,
+    required: true,
+  });
+
+  add({
+    key: "weather",
+    eyebrow: "ATMOSPHERE",
+    title: "What should the weather feel like?",
+    description:
+      "Choose the sky and weather conditions.",
+    type: "choice",
+    options: options.weather,
+    optional: true,
+  });
+
+  add({
+    key: "season",
+    eyebrow: "ATMOSPHERE",
+    title: "Which season should it be?",
+    description:
+      "Choose a season to add more environmental context.",
+    type: "choice",
+    options: options.season,
+    optional: true,
+  });
+
+  add({
+    key: "peoplePresent",
+    eyebrow: "HUMAN MOMENT",
+    title: "Will there be people in the scene?",
+    description:
+      "Choose how much human activity should appear in the photograph.",
+    type: "choice",
+    options: options.peoplePresent,
+    optional: true,
+  });
+
+  if (values.peoplePresent !== "None") {
+    add({
+      key: "peopleGender",
+      eyebrow: "HUMAN MOMENT",
+      title: "What is the people mix?",
+      description:
+        "Choose the representation for people in the scene.",
+      type: "choice",
+      options: options.peopleGender,
+      optional: true,
+    });
+
+    add({
+      key: "activity",
+      eyebrow: "HUMAN MOMENT",
+      title: "What are people doing?",
+      description:
+        "Describe a natural activity or moment.",
+      type: "textarea",
+      placeholder:
+        "e.g. Friends sitting on the sand, guests chatting at an outdoor cafe…",
+      optional: true,
+    });
+  }
+
+  add({
+    key: "landscapeElements",
+    eyebrow: "SCENE DETAILS",
+    title: "Which environmental elements should appear?",
+    description:
+      "Select only elements that genuinely belong around this location.",
+    type: "multi",
+    options: options.landscapeElements,
+    optional: true,
+  });
+
+  add({
+    key: "specificDetails",
+    eyebrow: "SCENE DETAILS",
+    title: "Anything specific we should highlight?",
+    description:
+      "Mention exact architectural or environmental details.",
+    type: "textarea",
+    placeholder:
+      "e.g. Red laterite stone, coconut palms, beach umbrellas, carved balconies…",
+    optional: true,
+  });
+
+  add({
+    key: "photoDirection",
+    eyebrow: "PHOTOGRAPHY",
+    title: "Any photography direction?",
+    description:
+      "Add an optional instruction about photographic mood or composition.",
+    type: "textarea",
+    placeholder:
+      "e.g. Candid travel photography, clean editorial photograph…",
+    optional: true,
+  });
+
+  add({
+    key: "photographicFilter",
+    eyebrow: "PHOTOGRAPHIC FINISH",
+    title: "Choose the photographic finish",
+    description:
+      "Select a colour or lighting treatment for the final photograph.",
+    type: "choice",
+    options: photographicFilters,
+    optional: true,
+  });
+
+  add({
+    key: "aiModel",
+    eyebrow: "OUTPUT",
+    title: "Which AI model is this prompt for?",
+    description:
+      "The prompt structure adapts to the selected model.",
+    type: "choice",
+    options: modelOptions.map((item) => item.value),
+    labels: Object.fromEntries(
+      modelOptions.map((item) => [item.value, item.label])
+    ),
+    optional: false,
+  });
+
+  return steps;
 }
 
 /* -------------------------------------------------------
@@ -539,21 +826,75 @@ export default function ExteriorBuilder({ onBack }) {
   const [values, setValues] = useState(initialValues);
   const [referenceImage, setReferenceImage] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0);
   const [showPreview, setShowPreview] = useState(true);
 
-  const prompt = useMemo(
-    () => buildExteriorPrompt(values),
+  const steps = useMemo(
+    () => getExteriorSteps(values),
     [values]
   );
 
-  const isHostellerProperty =
+  const safeStepIndex = Math.min(
+    stepIndex,
+    steps.length - 1
+  );
+
+  const currentStep = steps[safeStepIndex];
+
+  const prompt = useMemo(
+    () => buildExteriorPrompt(values, Boolean(referenceImage)),
+    [values, referenceImage]
+  );
+
+  const isHosteller =
     values.includesHostellerProperty === "Yes";
 
+  const selectedModel =
+    modelOptions.find(
+      (model) => model.value === values.aiModel
+    )?.label || "ChatGPT";
+
+  const requiredComplete = Boolean(
+    values.includesHostellerProperty &&
+      values.location.trim() &&
+      values.sceneType &&
+      values.surroundings &&
+      values.timeOfDay
+  );
+
   const updateValue = (key, value) => {
-    setValues((current) => ({
-      ...current,
-      [key]: value,
-    }));
+    if (
+      key === "includesHostellerProperty" &&
+      value !== values.includesHostellerProperty
+    ) {
+      setReferenceImage(null);
+    }
+
+    setValues((current) => {
+      const next = {
+        ...current,
+        [key]: value,
+      };
+
+      if (
+        key === "includesHostellerProperty" &&
+        value !== current.includesHostellerProperty
+      ) {
+        next.sceneType = "";
+        next.propertyName = "";
+        next.peoplePresent = "None";
+        next.peopleGender = "";
+        next.activity = "";
+        next.landscapeElements = [];
+      }
+
+      if (key === "peoplePresent" && value === "None") {
+        next.peopleGender = "";
+        next.activity = "";
+      }
+
+      return next;
+    });
 
     setCopied(false);
   };
@@ -562,598 +903,365 @@ export default function ExteriorBuilder({ onBack }) {
     setValues(initialValues);
     setReferenceImage(null);
     setCopied(false);
+    setStepIndex(0);
     setShowPreview(true);
   };
 
-  const requiredComplete = Boolean(
-    values.includesHostellerProperty &&
-    values.location.trim() &&
-    values.surroundings &&
-    values.viewpoint &&
-    values.timeOfDay
-  );
+  const stepIsAnswered = (step) => {
+    if (step.key === "referenceImage") return true;
+    if (step.type === "multi") return true;
 
-  const completedCount = [
-    values.includesHostellerProperty,
-    values.propertyName,
-    values.location,
-    values.buildingType,
-    values.architectureStyle,
-    values.surroundings,
-    values.viewpoint,
-    values.timeOfDay,
-    values.weather,
-    values.season,
-    values.peoplePresent,
-    values.peopleGender,
-    values.activity,
-    values.landscapeElements.length,
-    values.specificDetails,
-  ].filter(Boolean).length;
+    const value = values[step.key];
 
-  const selectedModel =
-    modelOptions.find((model) => model.value === values.aiModel)?.label ||
-    "ChatGPT";
+    return (
+      !step.required ||
+      Boolean(
+        Array.isArray(value)
+          ? value.length
+          : String(value || "").trim()
+      )
+    );
+  };
 
   const copyPrompt = async () => {
+    if (!requiredComplete) return;
+
     try {
       await navigator.clipboard.writeText(prompt);
-
       setCopied(true);
 
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 2400);
+      window.setTimeout(() => setCopied(false), 2200);
     } catch {
       setCopied(false);
-
-      alert(
-        "Clipboard access failed. Please select and copy the prompt manually."
-      );
+      alert("Clipboard access failed. Please copy the prompt manually.");
     }
   };
 
+  const goNext = () => {
+    if (safeStepIndex < steps.length - 1) {
+      setStepIndex(safeStepIndex + 1);
+      return;
+    }
+
+    if (!requiredComplete) {
+      const missingKey = [
+        "includesHostellerProperty",
+        "location",
+        "sceneType",
+        "surroundings",
+        "timeOfDay",
+      ].find((key) => !String(values[key] || "").trim());
+
+      const missingIndex = steps.findIndex(
+        (step) => step.key === missingKey
+      );
+
+      if (missingIndex >= 0) setStepIndex(missingIndex);
+      return;
+    }
+
+    copyPrompt();
+  };
+
+  const goBack = () => {
+    if (safeStepIndex === 0) {
+      onBack?.();
+      return;
+    }
+
+    setStepIndex(safeStepIndex - 1);
+  };
+
+  const skipStep = () => {
+    if (safeStepIndex < steps.length - 1) {
+      setStepIndex(safeStepIndex + 1);
+    }
+  };
+
+  const renderAnswer = () => {
+    const step = currentStep;
+    if (!step) return null;
+
+    if (step.type === "reference") {
+      return (
+        <div className="exterior-wizard-reference">
+          <ReferenceImageUpload
+            file={referenceImage}
+            onChange={setReferenceImage}
+            description={step.description}
+          />
+        </div>
+      );
+    }
+
+    if (step.type === "text" || step.type === "textarea") {
+      const Component = step.type === "textarea" ? "textarea" : "input";
+
+      return (
+        <div className="exterior-wizard-input-wrap">
+          <Component
+            autoFocus
+            className="exterior-wizard-input"
+            value={values[step.key] || ""}
+            placeholder={step.placeholder || "Type your answer…"}
+            rows={step.type === "textarea" ? 4 : undefined}
+            onChange={(event) => updateValue(step.key, event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                step.type === "text" &&
+                !event.shiftKey
+              ) {
+                event.preventDefault();
+                goNext();
+              }
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (step.type === "multi") {
+      const selected = values[step.key] || [];
+
+      return (
+        <div className="exterior-wizard-choice-grid exterior-wizard-multi-grid">
+          {step.options.map((option) => {
+            const active = selected.includes(option);
+
+            return (
+              <button
+                type="button"
+                key={option}
+                className={`exterior-wizard-choice ${active ? "is-selected" : ""}`}
+                onClick={() =>
+                  updateValue(
+                    step.key,
+                    active
+                      ? selected.filter((item) => item !== option)
+                      : [...selected, option]
+                  )
+                }
+                aria-pressed={active}
+              >
+                <span>{option}</span>
+                {active && <Check size={17} weight="bold" />}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return (
+      <div className="exterior-wizard-choice-grid">
+        {step.options.map((option) => {
+          const active = values[step.key] === option;
+          const label = step.labels?.[option] || option;
+          const description = step.descriptions?.[option];
+
+          return (
+            <button
+              type="button"
+              key={option}
+              className={`exterior-wizard-choice ${active ? "is-selected" : ""}`}
+              onClick={() => updateValue(step.key, option)}
+              aria-pressed={active}
+            >
+              <span className="exterior-wizard-choice-copy">
+                <span>{label}</span>
+                {description && <small>{description}</small>}
+              </span>
+
+              {active && <Check size={17} weight="bold" />}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
-    <div className="interior-builder">
+    <div className="exterior-wizard-page">
+      <header className="exterior-wizard-topbar">
+        <div className="exterior-wizard-nav">
+          <button
+            className="exterior-wizard-back"
+            type="button"
+            onClick={goBack}
+          >
+            <ArrowLeft size={16} />
+            {safeStepIndex === 0 ? "Categories" : "Back"}
+          </button>
 
-      {/* TOP NAVIGATION */}
-
-      <header className="builder-topbar">
-        <button className="back-button" onClick={onBack}>
-          <ArrowLeft size={17} />
-          Back to categories
-        </button>
-
-        <div className="builder-breadcrumb">
-          Workspace <span>/</span> Photography <span>/</span>
-          <strong>Exterior</strong>
+          {safeStepIndex < steps.length - 1 && (
+            <button
+              className="exterior-wizard-skip"
+              type="button"
+              onClick={skipStep}
+            >
+              Skip question <span>→</span>
+            </button>
+          )}
         </div>
 
-        <div className="builder-status">
-          <span className="status-dot" />
-          Prompt system active
-        </div>
-      </header>
+        <div className="exterior-wizard-progress-copy">
+          <span>EXTERIOR SETUP</span>
 
-      <div className="builder-container">
+          <strong>
+            {safeStepIndex + 1}
+            <i>/</i>
+            {steps.length}
+          </strong>
 
-        {/* PAGE HEADING */}
-
-        <div className="builder-heading">
-          <div>
-            <div className="builder-eyebrow">
-              <Buildings size={15} />
-              PHOTOGRAPHY CATEGORY / 01
-            </div>
-
-            <h1>Exterior photography</h1>
-
-            <p>
-              Capture a hostel property, a building or an outdoor
-              destination in its real surroundings.
-            </p>
-          </div>
-
-          <div className="builder-heading-icon">
-            <Buildings size={27} />
-          </div>
-        </div>
-
-        {/* FORM PROGRESS */}
-
-        <div className="builder-progress">
-          <div className="progress-copy">
-            <span>FORM COMPLETION</span>
-            <strong>{completedCount} / 15 fields</strong>
-          </div>
-
-          <div className="progress-track">
-            <div
-              className="progress-fill"
+          <div className="exterior-wizard-progress-track">
+            <span
               style={{
-                width: `${Math.min((completedCount / 15) * 100, 100)}%`,
+                width: `${((safeStepIndex + 1) / steps.length) * 100}%`,
               }}
             />
           </div>
         </div>
 
-        <div className="builder-layout">
+        <button
+          className="exterior-wizard-reset"
+          type="button"
+          onClick={resetForm}
+        >
+          <ArrowCounterClockwise size={15} />
+          Reset
+        </button>
+      </header>
 
-          {/* LEFT: FORM */}
+      <main className="exterior-wizard-layout">
+        <section className="exterior-wizard-question-panel">
+          <div
+            className="exterior-wizard-question-content"
+            key={currentStep?.key}
+          >
+            <div className="exterior-wizard-eyebrow">
+              <span>{currentStep?.number}</span>
+              {currentStep?.eyebrow}
+              {currentStep?.required && <b>REQUIRED</b>}
+              {currentStep?.optional && <b>OPTIONAL</b>}
+            </div>
 
-          <div className="form-column">
+            <h1>{currentStep?.title}</h1>
 
-            {/* SECTION 01 — HOSTELLER PROPERTY CHECK */}
+            <p className="exterior-wizard-description">
+              {currentStep?.description}
+            </p>
 
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">01</span>
+            <div className="exterior-wizard-answer-area">
+              {renderAnswer()}
+            </div>
 
-                <div>
-                  <h2>Hosteller property reference</h2>
-                  <p>
-                    First, identify whether the image should show an
-                    existing Hosteller property or another exterior scene.
-                  </p>
+            {currentStep?.required &&
+              !stepIsAnswered(currentStep) && (
+                <div className="exterior-wizard-required-note">
+                  This answer is needed before continuing.
                 </div>
-              </div>
+              )}
 
-              <div className="conditional-panel">
-                <div className="conditional-copy">
-                  <strong>
-                    Will this image include a property from The Hosteller?
-                    <span className="required-mark">*</span>
-                  </strong>
+            <div className="exterior-wizard-question-footer">
+              <span>YOUR ANSWERS UPDATE THE PROMPT IN REAL TIME</span>
 
-                  <span>
-                    Choose Yes when the image should accurately represent
-                    an existing Hosteller property. Choose No for a
-                    destination, landscape or another exterior location.
-                  </span>
-                </div>
-
-                <div className="segmented-options">
-                  {["No", "Yes"].map((option) => (
-                    <button
-                      type="button"
-                      key={option}
-                      className={
-                        values.includesHostellerProperty === option
-                          ? "selected"
-                          : ""
-                      }
-                      aria-pressed={
-                        values.includesHostellerProperty === option
-                      }
-                      onClick={() => {
-                        updateValue("includesHostellerProperty", option);
-                      }}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-
-                {isHostellerProperty && (
-                  <div className="conditional-field">
-                    <ReferenceImageUpload
-                      file={referenceImage}
-                      onChange={setReferenceImage}
-                      description="Upload an actual photograph of the Hosteller property's exterior. Use a photo of the exact building you want to represent. This helps preserve its real facade, entrance, windows, balconies, proportions and materials. This upload is optional."
-                    />
-                  </div>
+              <button
+                type="button"
+                className="exterior-wizard-next"
+                onClick={goNext}
+                disabled={Boolean(
+                  currentStep?.required &&
+                  !stepIsAnswered(currentStep)
                 )}
-              </div>
-
-              <div className="form-grid" style={{ marginTop: "20px" }}>
-                <TextField
-                  label="Property / place name"
-                  value={values.propertyName}
-                  onChange={(v) => updateValue("propertyName", v)}
-                  placeholder={
-                    isHostellerProperty
-                      ? "e.g. The Hosteller Manali"
-                      : "e.g. Lake Pichola, Udaipur"
-                  }
-                />
-
-                <TextField
-                  label="Location"
-                  value={values.location}
-                  onChange={(v) => updateValue("location", v)}
-                  placeholder="e.g. Udaipur, Rajasthan, India"
-                  required
-                  hint="Include city, region and country. Destination cues are generated from this field."
-                />
-
-                <SelectField
-                  label="Surroundings"
-                  value={values.surroundings}
-                  options={options.surroundings}
-                  onChange={(v) => updateValue("surroundings", v)}
-                  required
-                />
-              </div>
-            </section>
-
-            {/* SECTION 02 — BUILDING & ARCHITECTURE */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">02</span>
-
-                <div>
-                  <h2>Building & architecture</h2>
-                  <p>
-                    Define the building type and architectural character.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <SelectField
-                  label="Building type / facade"
-                  value={values.buildingType}
-                  options={options.buildingType}
-                  onChange={(v) => updateValue("buildingType", v)}
-                />
-
-                <SelectField
-                  label="Architecture style"
-                  value={values.architectureStyle}
-                  options={options.architectureStyle}
-                  onChange={(v) => updateValue("architectureStyle", v)}
-                />
-              </div>
-            </section>
-
-            {/* SECTION 03 — VIEWPOINT */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">03</span>
-
-                <div>
-                  <h2>Viewpoint & framing</h2>
-                  <p>
-                    Choose how the property or location should be photographed.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <SelectField
-                  label="Viewpoint / framing"
-                  value={values.viewpoint}
-                  options={options.viewpoint}
-                  onChange={(v) => updateValue("viewpoint", v)}
-                  required
-                />
-              </div>
-            </section>
-
-            {/* SECTION 04 — WEATHER & LIGHT */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">04</span>
-
-                <div>
-                  <h2>Weather & lighting</h2>
-                  <p>
-                    Set the environmental and lighting conditions.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <SelectField
-                  label="Weather & sky"
-                  value={values.weather}
-                  options={options.weather}
-                  onChange={(v) => updateValue("weather", v)}
-                />
-
-                <SelectField
-                  label="Season"
-                  value={values.season}
-                  options={options.season}
-                  onChange={(v) => updateValue("season", v)}
-                />
-
-                <SelectField
-                  label="Time of day"
-                  value={values.timeOfDay}
-                  options={options.timeOfDay}
-                  onChange={(v) => updateValue("timeOfDay", v)}
-                  required
-                />
-              </div>
-            </section>
-
-            {/* SECTION 05 — PEOPLE & ARRIVAL */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">05</span>
-
-                <div>
-                  <h2>People & activity</h2>
-                  <p>
-                    Define the human activity around the location.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <SelectField
-                  label="People present"
-                  value={values.peoplePresent}
-                  options={options.peoplePresent}
-                  onChange={(v) => {
-                    updateValue("peoplePresent", v);
-
-                    if (v === "None") {
-                      updateValue("peopleGender", "");
-                      updateValue("activity", "");
-                    }
-                  }}
-                />
-
-                {values.peoplePresent !== "None" && (
-                  <>
-                    <SelectField
-                      label="Gender presentation"
-                      value={values.peopleGender}
-                      options={options.peopleGender}
-                      onChange={(v) => updateValue("peopleGender", v)}
-                      hint="Specify only when relevant."
-                    />
-
-                    <TextField
-                      label="Activity / arrival moment"
-                      value={values.activity}
-                      onChange={(v) => updateValue("activity", v)}
-                      placeholder="e.g. Guests checking in, walking in, socialising outside..."
-                      hint="Describe what people are doing around the property."
-                    />
-                  </>
-                )}
-              </div>
-            </section>
-
-            {/* SECTION 06 — LANDSCAPE & DETAILS */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">06</span>
-
-                <div>
-                  <h2>Landscape & details</h2>
-                  <p>
-                    Add environmental elements and distinctive features.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-grid single-column">
-                <MultiSelectField
-                  label="Landscape & environmental elements"
-                  values={values.landscapeElements}
-                  options={options.landscapeElements}
-                  onChange={(v) => updateValue("landscapeElements", v)}
-                  hint="Select elements that genuinely exist around the location."
-                />
-
-                <TextField
-                  label="Specific architectural / scene details"
-                  value={values.specificDetails}
-                  onChange={(v) => updateValue("specificDetails", v)}
-                  placeholder="e.g. Rooftop, balconies, outdoor seating, facade materials, lake view..."
-                  multiline
-                  hint="Mention exact features you want the image to highlight."
-                />
-              </div>
-            </section>
-
-            {/* SECTION 07 — PHOTO DIRECTION */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">07</span>
-
-                <div>
-                  <h2>Photo direction</h2>
-                  <p>
-                    Add any additional photography instructions.
-                  </p>
-                </div>
-              </div>
-
-              <div className="form-grid single-column">
-                <TextField
-                  label="Photo direction / image type"
-                  value={values.photoDirection}
-                  onChange={(v) => updateValue("photoDirection", v)}
-                  placeholder="e.g. Wide editorial photograph, natural candid travel photography..."
-                  hint="Optional. Leave blank to use the default photographic direction."
-                />
-              </div>
-            </section>
-
-            {/* SECTION 08 — AI MODEL */}
-
-            <section className="form-section">
-              <div className="form-section-heading">
-                <span className="section-index">08</span>
-
-                <div>
-                  <h2>AI model</h2>
-                  <p>
-                    Choose which platform this prompt is intended for.
-                  </p>
-                </div>
-              </div>
-
-              <div className="interior-field">
-                <span className="field-label">Generate prompt for</span>
-
-                <div className="choice-chips">
-                  {modelOptions.map((model) => (
-                    <button
-                      type="button"
-                      key={model.value}
-                      className={`choice-chip ${
-                        values.aiModel === model.value ? "selected" : ""
-                      }`}
-                      onClick={() => updateValue("aiModel", model.value)}
-                    >
-                      {values.aiModel === model.value && (
-                        <Check size={13} weight="bold" />
-                      )}
-                      {model.label}
-                    </button>
-                  ))}
-                </div>
-
-                <span className="field-hint">
-                  Prompt instructions adapt to the selected model.
-                  Brand requirements remain fixed.
-                </span>
-              </div>
-            </section>
-
-            {/* GENERIC REFERENCE IMAGE — WHEN NO IS SELECTED */}
-
-            {!isHostellerProperty && (
-              <ReferenceImageUpload
-                file={referenceImage}
-                onChange={setReferenceImage}
-                description="Upload an optional inspiration or reference photo for the exterior scene. It can guide the general landscape, architecture, atmosphere or composition. It does not need to be an actual Hosteller property."
-              />
-            )}
-
-            {/* FORM FOOTER */}
-
-            <div className="form-footer">
-              <button className="reset-button" onClick={resetForm}>
-                <ArrowCounterClockwise size={15} />
-                Reset form
+              >
+                {safeStepIndex === steps.length - 1
+                  ? requiredComplete
+                    ? "Finish & copy prompt"
+                    : "Review required answers"
+                  : "Continue"}
+                <span>→</span>
               </button>
-
-              <span>
-                <Info size={14} />
-                Fields marked * are required.
-              </span>
             </div>
           </div>
+        </section>
 
-          {/* RIGHT: LIVE PROMPT */}
+        <aside
+          className={`exterior-wizard-live-panel ${
+            showPreview ? "is-expanded" : "is-collapsed"
+          }`}
+        >
+          <div className="exterior-wizard-live-header">
+            <div className="exterior-wizard-live-title">
+              <span className="exterior-wizard-live-icon">
+                <Sparkle size={16} weight="fill" />
+              </span>
 
-          <aside className="prompt-column">
-            <div className="prompt-card">
-              <div className="prompt-card-heading">
-                <div className="prompt-card-title">
-                  <div className="prompt-sparkle">
-                    <Sparkle size={17} weight="fill" />
-                  </div>
-
-                  <div>
-                    <span>LIVE OUTPUT · {selectedModel.toUpperCase()}</span>
-                    <h3>Your master prompt</h3>
-                  </div>
-                </div>
-
-                <span className="live-indicator">LIVE</span>
+              <div>
+                <span>LIVE PROMPT · {selectedModel.toUpperCase()}</span>
+                <h2>Prompt preview</h2>
               </div>
-
-              <div className="prompt-intro">
-                Your prompt updates automatically as you fill in the form.
-                Destination-specific details are added from the location.
-              </div>
-
-              <div className="prompt-divider" />
-
-              {showPreview && (
-                <div className="prompt-preview">
-                  {prompt.split("\n\n").map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
-                </div>
-              )}
-
-              <div className="prompt-note">
-                <Info size={15} />
-                <p>
-                  {isHostellerProperty
-                    ? "When an actual Hosteller property is selected, attach its exterior reference photo to help preserve the real building. The upload is optional."
-                    : "This is a general exterior scene. An optional inspiration image can guide its appearance. Copy the image first, then copy the prompt."}
-                </p>
-              </div>
-
-              <div className="prompt-card-footer">
-                <button
-                  className="preview-toggle"
-                  onClick={() => setShowPreview((current) => !current)}
-                >
-                  <Eye size={15} />
-                  {showPreview ? "Hide preview" : "Show preview"}
-                </button>
-
-                <button
-                  className="copy-prompt-button"
-                  onClick={copyPrompt}
-                  disabled={!requiredComplete}
-                >
-                  {copied ? (
-                    <Check size={16} />
-                  ) : (
-                    <Copy size={16} />
-                  )}
-
-                  {copied ? "Copied" : "Copy prompt"}
-                </button>
-              </div>
-
-              <CopyImageButton file={referenceImage} />
-
-              {!requiredComplete && (
-                <div className="prompt-validation">
-                  Select Yes or No and complete the required fields to
-                  copy your prompt.
-                </div>
-              )}
             </div>
 
-            {/* BRAND GUARDRAILS */}
+            <span className="exterior-wizard-live-dot">LIVE</span>
+          </div>
 
-            <div className="brand-guardrail">
-              <div className="guardrail-heading">
-                <Sparkle size={16} />
-                <strong>Brand & photo guardrails</strong>
-              </div>
+          <p className="exterior-wizard-live-intro">
+            This updates as each answer is selected.
+          </p>
 
-              <ul>
-                <li>Use the exact yellow #FFE700.</li>
-                <li>Include at least two visible yellow accents.</li>
-                <li>Do not use alternative yellow or gold shades.</li>
-                <li>Preserve real architecture and surroundings.</li>
-                <li>No logos, brand names or readable signage.</li>
-                <li>Use destination details only where they are realistic.</li>
-              </ul>
-            </div>
+          {showPreview && (
+            <pre className="exterior-wizard-prompt-text">
+              {prompt}
+            </pre>
+          )}
 
-            <div className="prompt-note">
-              <Info size={15} />
-              <p>
-                {isHostellerProperty
-                  ? "The uploaded property photo takes priority over generic destination architecture cues."
-                  : "The entered location guides the destination character without forcing unrelated landmarks or buildings into the scene."}
-              </p>
-            </div>
-          </aside>
-        </div>
-      </div>
+          <div className="exterior-wizard-prompt-meta">
+            {values.aiModel === "chatgpt"
+              ? `${prompt.length}/${CHATGPT_LIMIT} characters`
+              : `${prompt.length.toLocaleString()} characters`}
+
+            {!requiredComplete && (
+              <span>Required fields incomplete</span>
+            )}
+          </div>
+
+          <div className="exterior-wizard-prompt-actions">
+            <button
+              type="button"
+              className="exterior-wizard-preview-toggle"
+              onClick={() => setShowPreview((v) => !v)}
+            >
+              <Eye size={15} />
+              {showPreview ? "Collapse" : "Expand"}
+            </button>
+
+            <button
+              type="button"
+              className="exterior-wizard-copy"
+              onClick={copyPrompt}
+              disabled={!requiredComplete}
+            >
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? "Copied" : "Copy prompt"}
+            </button>
+          </div>
+
+          <div
+            className={`exterior-wizard-image-copy ${
+              referenceImage ? "has-image" : ""
+            }`}
+          >
+            <CopyImageButton file={referenceImage} />
+          </div>
+
+          <div className="exterior-wizard-live-note">
+            {isHosteller
+              ? "The actual Hosteller property reference is the source of truth. Preserve its identity and visible details."
+              : "The selected exterior scene and destination guide the image."}
+          </div>
+        </aside>
+      </main>
     </div>
   );
 }
